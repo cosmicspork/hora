@@ -44,9 +44,12 @@ fn the_manifest_is_contract_1_with_a_ui_and_the_tools_hora_lists() {
     let ui = m["ui"].as_table().unwrap();
     let mut ui_keys: Vec<&str> = ui.keys().map(String::as_str).collect();
     ui_keys.sort();
-    assert_eq!(ui_keys, ["entry", "title"]);
+    assert_eq!(ui_keys, ["entry", "icon", "title"]);
     assert_eq!(ui["entry"].as_str(), Some("ui/index.html"));
     assert_eq!(ui["title"].as_str(), Some("hora"));
+    // The node's navigation shows this file in an <img>, so it is a fixed
+    // mid-grey glyph rather than the favicon, and the only icon it considers.
+    assert_eq!(ui["icon"].as_str(), Some("ui/plugin-icon.svg"));
 
     // [[tool]] names exactly what tools/list returns, a write hint for each
     // operation that writes, and nothing consequential.
@@ -188,6 +191,8 @@ async fn the_packaged_archive_runs_behind_a_stand_in_node_proxy() {
         !html.contains("<script>"),
         "no inline scripts under the CSP"
     );
+    let icon = root.join(m["ui"]["icon"].as_str().unwrap());
+    assert!(icon.is_file(), "{} is not in ui/", icon.display());
     let refs = references(&html);
     assert!(refs.iter().any(|r| r.contains("assets/")), "{refs:?}");
     for r in &refs {
