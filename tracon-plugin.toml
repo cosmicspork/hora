@@ -81,3 +81,4 @@ hint = "write"
 [ui]
 entry = "ui/index.html"
 title = "hora"
+icon = "ui/plugin-icon.svg"
