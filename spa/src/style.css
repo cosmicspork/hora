@@ -28,7 +28,8 @@ label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--i
 main {
   max-width: 1000px;
   margin: 0 auto;
-  padding: 20px 24px 48px;
+  /* .page-end's inset, on top of the page's own end. */
+  padding: 20px 24px calc(48px + var(--tracon-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -44,19 +45,16 @@ main {
   top: 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: 3px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0 14px;
-  background: var(--s1);
   border-radius: 4px;
-  padding: 8px 14px 8px 0;
+  /* The tone's 3px bar, then the gap the grid's old bar column left. */
+  padding: 8px 14px 8px 17px;
   overflow: hidden;
 }
-.timer .bar { align-self: stretch; background: var(--s3); }
-.timer.live { background: linear-gradient(90deg, var(--wash-ok), var(--s1) 42%); }
-.timer.live .bar { background: var(--ok); }
-.timer > .note { grid-column: 2 / -1; }
-.timer-start { grid-column: 2 / -1; display: flex; gap: 8px; }
+.timer > .note { grid-column: 1 / -1; }
+.timer-start { grid-column: 1 / -1; display: flex; gap: 8px; }
 .timer-start input { flex: 1; min-width: 8rem; }
 .timer-what {
   border: 0;
@@ -93,12 +91,8 @@ main {
 .entry { display: flex; align-items: center; gap: 10px; }
 .entry > input[type='checkbox'] { flex: none; margin: 0; }
 .entry > .tr-line { flex: 1; }
-.entry .tr-line .tr-row { padding: 0 14px 0 0; overflow: hidden; }
-.entry .bar { align-self: stretch; width: 3px; flex: none; margin-right: 14px; background: transparent; }
-.entry.draft .tr-line .tr-row { background: linear-gradient(90deg, var(--wash-wait), var(--s1) 42%); }
-.entry.draft .bar { background: var(--wait); }
-.entry.running .tr-line .tr-row { background: linear-gradient(90deg, var(--wash-ok), var(--s1) 42%); }
-.entry.running .bar { background: var(--ok); }
+/* Room for the tone's 3px bar and the 14px after it. */
+.entry .tr-line .tr-row { padding: 0 14px 0 17px; overflow: hidden; }
 .entry .tr-line .tr-row:hover { background: var(--s2); }
 .entry .cols {
   flex: 1;
@@ -147,7 +141,7 @@ tr.archived { opacity: 0.55; }
   background: rgba(0, 0, 0, 0.55);
   display: grid;
   place-items: start center;
-  padding: 6vh 16px;
+  padding: 6vh 16px calc(6vh + var(--tracon-inset-bottom, 0px));
   overflow: auto;
 }
 .dialog {
@@ -174,12 +168,12 @@ code.session { font-size: 11.5px; color: var(--dim); user-select: all; overflow-
 .reason { color: var(--ink2); font-style: italic; }
 
 @media (max-width: 700px) {
-  main { padding: 12px 16px 32px; }
+  main { padding: 12px 16px calc(32px + var(--tracon-inset-bottom, 0px)); }
   .entry .cols { grid-template-columns: 1fr auto; }
   .entry .what { grid-column: 1 / -1; order: 3; }
   .entry .flags { order: 4; }
-  .timer { grid-template-columns: 3px minmax(0, 1fr) auto; }
-  .timer .btn { grid-column: 2 / -1; }
+  .timer { grid-template-columns: minmax(0, 1fr) auto; }
+  .timer .btn { grid-column: 1 / -1; }
   .timer-start { flex-wrap: wrap; }
 }
 .summary td:first-child { font: 12.5px var(--mono); }

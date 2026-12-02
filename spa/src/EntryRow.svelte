@@ -25,14 +25,13 @@
   const minutes = $derived(entry.minutes ?? (entry.started_at ? elapsedMinutes(entry.started_at) : 0));
 </script>
 
-<!-- State is the 3px bar and its wash: amber for a draft waiting on you,
-     green for a running timer. -->
-<li class="entry" class:draft={entry.state === 'draft'} class:running={entry.running}>
+<!-- State is the 3px bar and its wash (@tracon/ui's tone): amber for a draft
+     waiting on you, green for a running timer. -->
+<li class="entry">
   {#if selectable}
     <input type="checkbox" checked={selected} aria-label="Select" onchange={(e) => onselect?.(e.currentTarget.checked)} />
   {/if}
-  <Row onclick={onopen} gap={0}>
-    {#snippet lead()}<span class="bar" aria-hidden="true"></span>{/snippet}
+  <Row onclick={onopen} gap={0} tone={entry.state === 'draft' ? 'wait' : entry.running ? 'ok' : undefined}>
     <span class="cols">
       <span class="when">
         {#if entry.started_at}

@@ -34,8 +34,7 @@
 
 <!-- Waiting on you: an amber bar and wash, as every proposal in Tracon. A
      stale one can only be rejected, so it drops to the quiet treatment. -->
-<article class="proposal" class:stale={proposal.stale}>
-  <span class="bar" aria-hidden="true"></span>
+<article class="proposal {proposal.stale ? 'tone-dim' : 'tone-wait'}">
   <div class="body">
     <header>
       <Row onclick={() => onopen(entry)} title="Open the entry">
@@ -76,16 +75,8 @@
 </article>
 
 <style>
-  .proposal {
-    display: grid;
-    grid-template-columns: 3px minmax(0, 1fr);
-    background: linear-gradient(90deg, var(--wash-wait), var(--s1) 42%);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-  .bar { background: var(--wait); }
-  .proposal.stale { background: linear-gradient(90deg, var(--wash-dim), var(--s1) 42%); }
-  .proposal.stale .bar { background: var(--dim); }
+  /* The bar is the tone's inset shadow, 3px wide: the body starts after it. */
+  .proposal { border-radius: 4px; overflow: hidden; padding-left: 3px; }
   .body { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 12px 0; min-width: 0; }
   header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   header :global(.tr-line) { flex: 1; min-width: 0; }
