@@ -43,8 +43,7 @@
   }
 </script>
 
-<section class="timer" class:live={!!running}>
-  <span class="bar" aria-hidden="true"></span>
+<section class="timer {running ? 'tone-ok' : 'tone-none'}">
   {#if running}
     <button class="timer-what" onclick={() => onopen(running)}>
       <span class="pulse" aria-hidden="true"></span>
