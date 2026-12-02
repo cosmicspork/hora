@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/cosmicspork/hora/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **spa:** make room for Tracon's navigation mark and use the shared row tones ([#21](https://github.com/cosmicspork/hora/issues/21)) ([a894e71](https://github.com/cosmicspork/hora/commit/a894e71f6de4ef5f2cc93be32abff96d180b2367))
+
+
+### Bug Fixes
+
+* ship the fonts' licence texts with the built page ([#16](https://github.com/cosmicspork/hora/issues/16)) ([642b7a9](https://github.com/cosmicspork/hora/commit/642b7a9f4f4f15e4491f8574204fb4ead6a523ec))
+
 ## [0.6.0](https://github.com/cosmicspork/hora/compare/v0.5.0...v0.6.0) (2026-11-29)
 
 
