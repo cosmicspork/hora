@@ -61,7 +61,7 @@ fn the_manifest_is_contract_1_with_a_ui_and_the_tools_hora_lists() {
             let t = t.as_table().unwrap();
             let mut keys: Vec<&str> = t.keys().map(String::as_str).collect();
             keys.sort();
-            assert_eq!(keys, ["hint", "name"]);
+            assert_eq!(keys, ["description", "hint", "input_schema", "name"]);
             (
                 t["name"].as_str().unwrap().to_string(),
                 t["hint"].as_str().unwrap().to_string(),
