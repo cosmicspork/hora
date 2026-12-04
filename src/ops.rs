@@ -4,7 +4,7 @@
 //! see `http::ROUTES`), and as a Tracon plugin the ones an agent may run are
 //! its MCP tools (`plugin::tools`). `tests/parity.rs` holds the three together.
 
-use schemars::{JsonSchema, Schema, schema_for};
+use schemars::{JsonSchema, Schema};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -45,7 +45,19 @@ impl Op {
 }
 
 fn schema<T: JsonSchema>() -> Schema {
-    schema_for!(T)
+    schemars::generate::SchemaSettings::default()
+        .with_transform(schemars::transform::RecursiveTransform(drop_null_default))
+        .into_generator()
+        .into_root_schema_for::<T>()
+}
+
+/// Drops a `default` of null, which schemars writes for an optional field:
+/// it tells a caller nothing, and `tracon-plugin.toml` declares each schema
+/// in TOML, which has no null.
+fn drop_null_default(schema: &mut Schema) {
+    if schema.get("default").is_some_and(Value::is_null) {
+        schema.remove("default");
+    }
 }
 
 macro_rules! op {
