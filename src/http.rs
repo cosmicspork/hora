@@ -85,6 +85,7 @@ fn store_error_body(err: StoreError) -> (StatusCode, Value) {
         StoreError::TimerRunning(id) => {
             (StatusCode::CONFLICT, with_id("timer_running", &message, id))
         }
+        StoreError::ReadOnly => (StatusCode::FORBIDDEN, body("read_only", &message)),
         StoreError::Internal(detail) => {
             eprintln!("hora: internal error: {detail}");
             (
@@ -202,8 +203,8 @@ async fn call(
     let session = session.map(|Extension(AttestedSession(id))| id);
     let job = move || {
         let by = Writer {
-            actor: &actor,
             session: session.as_deref(),
+            ..Writer::from(&actor)
         };
         ops::dispatch(&store, by, &name, args)
     };

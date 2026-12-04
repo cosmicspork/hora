@@ -32,8 +32,22 @@ fn the_manifest_is_contract_1_with_a_ui_and_the_tools_hora_lists() {
     let mut keys: Vec<&str> = m.keys().map(String::as_str).collect();
     keys.sort();
     // A key written after a table would land inside it, and the node refuses
-    // unknown keys, so the set is exact: no credentials, no egress.
-    assert_eq!(keys, ["contract", "exec", "name", "tool", "ui", "version"]);
+    // unknown keys, so the set is exact: no credentials (which the node
+    // refuses beside replica), no egress.
+    assert_eq!(
+        keys,
+        [
+            "contract",
+            "data_schema",
+            "exec",
+            "export",
+            "name",
+            "replica",
+            "tool",
+            "ui",
+            "version"
+        ]
+    );
     assert_eq!(m["name"].as_str(), Some(hora::contract::PLUGIN));
     assert_eq!(m["version"].as_str(), Some(env!("CARGO_PKG_VERSION")));
     assert_eq!(m["contract"].as_integer(), Some(1));
@@ -51,8 +65,22 @@ fn the_manifest_is_contract_1_with_a_ui_and_the_tools_hora_lists() {
     // mid-grey glyph rather than the favicon, and the only icon it considers.
     assert_eq!(ui["icon"].as_str(), Some("ui/plugin-icon.svg"));
 
+    // One owner per channel: the export command, with neither --data nor
+    // --out (the node appends them), and the schema `export` prints.
+    assert_eq!(m["replica"].as_str(), Some("snapshot"));
+    assert_eq!(
+        m["export"].as_array().unwrap(),
+        &[toml::Value::from("bin/hora"), toml::Value::from("export")]
+    );
+    assert_eq!(
+        m["data_schema"].as_integer(),
+        Some(hora::store::DATA_SCHEMA as i64)
+    );
+
     // [[tool]] names exactly what tools/list returns, a write hint for each
-    // operation that writes, and nothing consequential.
+    // operation that writes, and nothing consequential. A read tool is
+    // answered from the read copy off the owner; a write is sent to the
+    // owner, queued or refused while it is away, never answered from a copy.
     let declared: Vec<(String, String)> = m["tool"]
         .as_array()
         .unwrap()
@@ -61,11 +89,17 @@ fn the_manifest_is_contract_1_with_a_ui_and_the_tools_hora_lists() {
             let t = t.as_table().unwrap();
             let mut keys: Vec<&str> = t.keys().map(String::as_str).collect();
             keys.sort();
-            assert_eq!(keys, ["description", "hint", "input_schema", "name"]);
-            (
-                t["name"].as_str().unwrap().to_string(),
-                t["hint"].as_str().unwrap().to_string(),
-            )
+            assert_eq!(
+                keys,
+                ["description", "hint", "input_schema", "name", "replica"]
+            );
+            let (name, hint) = (t["name"].as_str().unwrap(), t["hint"].as_str().unwrap());
+            let replica = t["replica"].as_str().unwrap();
+            match hint {
+                "read" => assert_eq!(replica, "read", "{name}"),
+                _ => assert!(["queue", "owner"].contains(&replica), "{name}: {replica}"),
+            }
+            (name.to_string(), hint.to_string())
         })
         .collect();
     let listed: Vec<(String, String)> = hora::plugin::tool_ops()
@@ -305,4 +339,29 @@ async fn the_packaged_archive_runs_behind_a_stand_in_node_proxy() {
     // No SPA fallback, and nothing outside the token.
     let missing = client.get(api("week")).send().await.unwrap();
     assert_eq!(missing.status(), 404);
+
+    // The archive's `export`, as the node that owns the data runs it, and its
+    // copy served `--read-only` from `exec`, as another node serves it.
+    let export_program = root.join(m["export"][0].as_str().unwrap());
+    let copy = tempfile::tempdir().unwrap();
+    let exported = support::export(&export_program, &plugin.data, copy.path()).await;
+    assert!(exported.success, "{}", exported.stderr);
+    assert_eq!(
+        exported.schema(),
+        m["data_schema"].as_integer(),
+        "{}",
+        exported.stdout
+    );
+    let reader = Plugin::start_read_only(&exec, copy.path()).await;
+    let (status, state) = reader.operator("GET", "/api/state", &Value::Null).await;
+    assert_eq!(status, 200, "{state}");
+    assert_eq!(state["projects"][0]["slug"], "acme");
+    assert_eq!(state["read_only"], true);
+    let (status, refused) = reader
+        .op(
+            "time_log",
+            json!({"project": "acme", "date": "2026-11-02", "minutes": 5, "description": "x"}),
+        )
+        .await;
+    assert_eq!(status, 403, "{refused}");
 }

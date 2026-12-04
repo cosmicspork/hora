@@ -13,6 +13,12 @@ pub fn now() -> DateTime<FixedOffset> {
     now.with_nanosecond(0).unwrap_or(now)
 }
 
+/// Epoch milliseconds as a local time in whole seconds, as [`now`] gives it.
+pub fn from_ms(ms: i64) -> Option<DateTime<FixedOffset>> {
+    let instant = Local.timestamp_millis_opt(ms).single()?.fixed_offset();
+    instant.with_nanosecond(0)
+}
+
 pub fn today() -> NaiveDate {
     Local::now().date_naive()
 }

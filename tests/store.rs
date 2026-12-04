@@ -655,8 +655,8 @@ fn a_version_1_database_is_upgraded_in_place() {
 
 fn in_session<'a>(actor: &'a Actor, session: &'a str) -> Writer<'a> {
     Writer {
-        actor,
         session: Some(session),
+        ..Writer::from(actor)
     }
 }
 
@@ -940,4 +940,66 @@ fn hora_0_3_still_reads_and_writes_a_database_this_build_opened() {
     );
     let rejected = store.proposals(&ListProposals::default()).unwrap();
     assert!(rejected[0].decided_session.is_none());
+}
+
+// ---- Read copies --------------------------------------------------------------
+
+/// A read copy made by an older hora lacks the columns this build adds. It is
+/// brought up to date in memory, and the file is left exactly as it was.
+#[test]
+fn a_read_copy_from_an_older_hora_is_read_in_memory_and_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    hora_0_3_database(dir.path());
+    let path = dir.path().join("hora.sqlite3");
+    let before = std::fs::read(&path).unwrap();
+
+    let store = Store::open_read_only(dir.path()).unwrap();
+    assert!(store.read_only());
+    let entry = store.entry("e").unwrap();
+    assert_eq!(entry.author, "agent:claude");
+    assert!(entry.session.is_none() && entry.node.is_none());
+    assert!(store.history("e").unwrap()[0].node.is_none());
+    assert_eq!(store.proposals(&ListProposals::default()).unwrap().len(), 1);
+    assert!(store.state().unwrap().read_only);
+
+    // Every write is refused, through the registry with its own error, and
+    // below it by the database itself.
+    let refused = hora::ops::dispatch(
+        &store,
+        &agent(),
+        "time_log",
+        serde_json::json!({"project": "acme", "minutes": 5, "description": "x"}),
+    );
+    assert!(
+        matches!(
+            refused,
+            Err(hora::ops::OpError::Store(StoreError::ReadOnly))
+        ),
+        "{refused:?}"
+    );
+    assert!(store.log(&agent(), log(5)).is_err());
+    drop(store);
+
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let mut names: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["hora.sqlite3"]);
+    // Opened as this build would open it for writing, the columns are still
+    // missing: the copy was never changed.
+    assert!(!columns(dir.path(), "entry").contains(&"node".to_string()));
+}
+
+#[test]
+fn a_read_copy_needs_a_database_this_build_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(Store::open_read_only(dir.path()).is_err());
+    rusqlite::Connection::open(dir.path().join("hora.sqlite3"))
+        .unwrap()
+        .execute_batch("PRAGMA user_version=99;")
+        .unwrap();
+    let err = Store::open_read_only(dir.path()).err().unwrap();
+    assert!(format!("{err:#}").contains("newer hora"), "{err:#}");
 }

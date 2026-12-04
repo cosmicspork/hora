@@ -2,6 +2,7 @@
 //! Every input is an operation's argument and derives its JSON schema, which the
 //! registry publishes and a Tracon plugin manifest will reuse.
 
+use chrono::{DateTime, FixedOffset};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +43,14 @@ impl Actor {
 pub struct Writer<'a> {
     pub actor: &'a Actor,
     pub session: Option<&'a str>,
+    /// The Tracon node the call was made on, when another node of the
+    /// channel sent this write to the node that owns hora's data. Recorded
+    /// beside the session, which is that node's.
+    pub node: Option<&'a str>,
+    /// When the call was made, for a write another node sent: it may have
+    /// waited for this node, so it stands in for "now" where an operation
+    /// takes the time from the clock (a timer's start or stop, a log's date).
+    pub called: Option<DateTime<FixedOffset>>,
 }
 
 impl<'a> From<&'a Actor> for Writer<'a> {
@@ -49,7 +58,16 @@ impl<'a> From<&'a Actor> for Writer<'a> {
         Self {
             actor,
             session: None,
+            node: None,
+            called: None,
         }
+    }
+}
+
+impl Writer<'_> {
+    /// The time this write takes as now: when the call was made, or the clock.
+    pub fn now(&self) -> DateTime<FixedOffset> {
+        self.called.unwrap_or_else(crate::time::now)
     }
 }
 
@@ -116,6 +134,9 @@ pub struct Entry {
     /// plugin with one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// The Tracon node that session ran on, when another node sent the write.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
     pub refs: Vec<String>,
     pub import_key: Option<String>,
     pub deleted: bool,
@@ -155,6 +176,9 @@ pub struct Revision {
     /// plugin with one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// The Tracon node that session ran on, when another node sent the write.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
     /// For an accepted proposal, the Tracon session that proposed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposed_session: Option<String>,
@@ -206,6 +230,9 @@ pub struct Proposal {
     /// The Tracon session that proposed it, when it came through the plugin.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// The Tracon node that session ran on, when another node sent it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
     pub state: ProposalState,
     /// The operator's note on accepting or rejecting.
     pub note: Option<String>,
@@ -213,6 +240,9 @@ pub struct Proposal {
     /// The Tracon session that accepted, rejected or withdrew it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided_session: Option<String>,
+    /// The Tracon node the withdrawal was made on, when another node sent it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided_node: Option<String>,
     pub created_at: String,
     pub decided_at: Option<String>,
     /// Pending, but the entry changed since, so it can't be accepted.
@@ -258,6 +288,10 @@ pub struct State {
     pub drafts: i64,
     /// Pending proposals.
     pub proposals: i64,
+    /// This is a read copy of data another Tracon node owns: every write is
+    /// refused here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 /// An export: the file's name, media type and text.

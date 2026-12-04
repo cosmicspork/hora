@@ -14,6 +14,33 @@ version = "0.7.0"
 contract = 1
 exec = ["bin/hora", "serve"]
 
+# One node of each channel owns hora's data; the channel's other nodes hold a
+# read copy and send writes to the owner (Tracon 0.69). The owner runs
+# `hora export --data <dir> --out <dir>`, which copies the database (after
+# plugin.toml's data_dir) and prints {"schema": N}; elsewhere the node starts
+# `serve --read-only` on the copy, which refuses every write. data_schema is
+# the database's PRAGMA user_version this build reads (store::DATA_SCHEMA);
+# tests/package.rs holds it there.
+#
+# How each [[tool]] is answered off the owner (its `replica`): every read
+# tool from the read copy, every write tool queued for the owner. None needs
+# the owner's answer before the caller can go on, and holding a write keeps
+# an agent's time when the owner is away instead of losing it:
+# - time_log: the entry is a draft the operator confirms later, so nothing
+#   waits on it, and a log with no date takes the day the call was made.
+# - time_edit, time_delete, time_propose: each names the version it was made
+#   against, so a write that waited applies only if the entry is unchanged and
+#   is refused otherwise (the operator is told). A stale proposal can only be
+#   rejected.
+# - time_start, time_stop: hora takes the start or end from caller.called_ms,
+#   when the call was made, so a timer queued for an hour still starts or
+#   stops when the agent asked.
+# - time_withdraw: withdrawing late is harmless; if the operator decided the
+#   proposal first, the withdrawal is refused.
+replica = "snapshot"
+export = ["bin/hora", "export"]
+data_schema = 2
+
 # Each [[tool]] declares the description and input_schema `serve` lists
 # (tests/declared_tools.rs holds them to it), so the node offers the tools
 # without starting the plugin and starts it on the first call. Nodes before
@@ -21,6 +48,7 @@ exec = ["bin/hora", "serve"]
 [[tool]]
 name = "time_overview"
 hint = "read"
+replica = "read"
 description = "Today's local date and UTC offset, the projects, the running timer, and how many drafts and pending proposals wait on the operator."
 
 [tool.input_schema]
@@ -32,6 +60,7 @@ title = "Empty"
 [[tool]]
 name = "time_projects"
 hint = "read"
+replica = "read"
 description = "List projects. Log time against a project by its slug."
 
 [tool.input_schema]
@@ -43,6 +72,7 @@ title = "Empty"
 [[tool]]
 name = "time_list"
 hint = "read"
+replica = "read"
 description = "List entries by local date range, project and state. Defaults to the last seven days."
 
 [tool.input_schema]
@@ -61,6 +91,7 @@ to = { description = "Last date, inclusive, `YYYY-MM-DD`.", type = ["string", "n
 [[tool]]
 name = "time_show"
 hint = "read"
+replica = "read"
 description = "Read one entry with its warnings."
 
 [tool.input_schema]
@@ -76,6 +107,7 @@ id = { type = "string" }
 [[tool]]
 name = "time_history"
 hint = "read"
+replica = "read"
 description = "Read an entry's revisions: who changed what, when, and why."
 
 [tool.input_schema]
@@ -91,6 +123,7 @@ id = { type = "string" }
 [[tool]]
 name = "time_status"
 hint = "read"
+replica = "read"
 description = "The running timer, if any."
 
 [tool.input_schema]
@@ -102,6 +135,7 @@ title = "Empty"
 [[tool]]
 name = "time_summary"
 hint = "read"
+replica = "read"
 description = "Minutes by day, week or month and project, split into confirmed billable, confirmed non-billable, and drafts."
 
 [tool.input_schema]
@@ -121,6 +155,7 @@ to = { type = "string" }
 [[tool]]
 name = "time_export"
 hint = "read"
+replica = "read"
 description = "Export entries by local date range and project as CSV or JSONL, without a running timer. Returns the file name, media type and text."
 
 [tool.input_schema]
@@ -139,6 +174,7 @@ to = { description = "Last date, inclusive, `YYYY-MM-DD`.", type = ["string", "n
 [[tool]]
 name = "time_log"
 hint = "write"
+replica = "queue"
 description = "Record time. An agent's entry is a draft until the operator confirms it. Cite evidence in refs."
 
 [tool.input_schema]
@@ -163,6 +199,7 @@ started_at = { description = "Start, RFC 3339 with offset, or `YYYY-MM-DD HH:MM`
 [[tool]]
 name = "time_edit"
 hint = "write"
+replica = "queue"
 description = "Change an entry's fields. Agents may change drafts only; for a confirmed entry, use time_propose."
 
 [tool.input_schema]
@@ -189,6 +226,7 @@ version = { description = "The version you read; a stale version is refused.", f
 [[tool]]
 name = "time_delete"
 hint = "write"
+replica = "queue"
 description = "Delete an entry; history is kept. Agents may delete drafts only."
 
 [tool.input_schema]
@@ -206,6 +244,7 @@ version = { format = "int64", type = "integer" }
 [[tool]]
 name = "time_start"
 hint = "write"
+replica = "queue"
 description = "Start a timer. One runs at a time; an agent's timer is a draft."
 
 [tool.input_schema]
@@ -225,6 +264,7 @@ started_at = { description = "Backdate the start (forgot to start it). Defaults 
 [[tool]]
 name = "time_stop"
 hint = "write"
+replica = "queue"
 description = "Stop the running timer. Agents may stop only an agent's timer."
 
 [tool.input_schema]
@@ -240,6 +280,7 @@ ended_at = { description = "Correct the end (forgot to stop it). Defaults to now
 [[tool]]
 name = "time_propose"
 hint = "write"
+replica = "queue"
 description = "Propose a change to, or the deletion of, a confirmed entry. The operator accepts or rejects it. One pending proposal per entry per agent."
 
 [tool.input_schema]
@@ -267,6 +308,7 @@ version = { description = "The version you read; the proposal goes stale if the 
 [[tool]]
 name = "time_proposals"
 hint = "read"
+replica = "read"
 description = "List proposals, newest first, with the entry as it is now. `stale` means the entry changed since, so it can't be accepted."
 
 [tool.input_schema]
@@ -283,6 +325,7 @@ state = { anyOf = [{ "$ref" = "#/$defs/ProposalState" }, { type = "null" }] }
 [[tool]]
 name = "time_withdraw"
 hint = "write"
+replica = "queue"
 description = "Withdraw your own pending proposal."
 
 [tool.input_schema]

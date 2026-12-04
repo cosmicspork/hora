@@ -18,6 +18,8 @@ export interface Entry {
   author: string;
   /** The Tracon session that created it, when it came through the plugin with one. */
   session?: string;
+  /** The Tracon node that session ran on, when another node sent the write. */
+  node?: string;
   refs: string[];
   import_key: string | null;
   deleted: boolean;
@@ -45,6 +47,8 @@ export interface AppState {
   running: Entry | null;
   drafts: number;
   proposals: number;
+  /** A read copy of data another Tracon node owns: every change is refused. */
+  read_only?: boolean;
 }
 
 export interface Revision {
@@ -60,6 +64,8 @@ export interface Revision {
   proposed_by?: string;
   /** The Tracon session that made the change; absent outside the plugin. */
   session?: string;
+  /** The Tracon node that session ran on, when another node sent the write. */
+  node?: string;
   /** For an accepted proposal, the Tracon session that proposed it. */
   proposed_session?: string;
 }
@@ -76,11 +82,15 @@ export interface Proposal {
   author: string;
   /** The Tracon session that proposed it. */
   session?: string;
+  /** The Tracon node that session ran on, when another node sent it. */
+  node?: string;
   state: ProposalState;
   note: string | null;
   decided_by: string | null;
   /** The Tracon session that decided or withdrew it. */
   decided_session?: string;
+  /** The Tracon node a withdrawal was made on, when another node sent it. */
+  decided_node?: string;
   created_at: string;
   decided_at: string | null;
   /** The entry changed since; it can only be rejected. */
