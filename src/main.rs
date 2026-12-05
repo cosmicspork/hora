@@ -54,6 +54,10 @@ enum Command {
         /// Tracon plugin mode: this instance's data directory.
         #[arg(long, requires = "socket")]
         data: Option<PathBuf>,
+        /// Serve the data as a read copy and refuse every write. A Tracon node
+        /// adds it, with the copy as --data, where another node owns the data.
+        #[arg(long)]
+        read_only: bool,
     },
     /// List the operations with their input schemas.
     Ops,
@@ -125,6 +129,10 @@ enum Command {
     /// Today's date and offset, projects, the running timer, and what waits on the operator.
     Overview,
     /// Print entries as CSV or JSONL, for a file.
+    ///
+    /// With --data and --out, copy the database instead: what a Tracon node
+    /// that owns hora's data runs to send the channel's other nodes a read
+    /// copy. It writes hora.sqlite3 under --out and prints {"schema": N}.
     Export {
         #[arg(long)]
         from: Option<String>,
@@ -134,6 +142,13 @@ enum Command {
         project: Option<String>,
         #[arg(long, value_enum, default_value = "csv")]
         format: FormatArg,
+        /// The plugin data directory to copy: its plugin.toml's data_dir, if
+        /// it sets one, says where the database is.
+        #[arg(long, requires = "out", conflicts_with_all = ["from", "to", "project", "format"])]
+        data: Option<PathBuf>,
+        /// An empty directory to write the copy in.
+        #[arg(long, requires = "data")]
+        out: Option<PathBuf>,
     },
     /// Minutes by period and project.
     Summary {
@@ -335,12 +350,21 @@ async fn run() -> Result<()> {
         data_dir,
         socket,
         data,
+        read_only,
     } = cli.command
     {
         return match (socket, data) {
-            (Some(socket), Some(data)) => hora::plugin::serve(&socket, &data).await,
-            _ => serve(port, data_dir).await,
+            (Some(socket), Some(data)) => hora::plugin::serve(&socket, &data, read_only).await,
+            _ => serve(port, data_dir, read_only).await,
         };
+    }
+    if let Command::Export {
+        data: Some(data),
+        out: Some(out),
+        ..
+    } = &cli.command
+    {
+        return export_data(data, out);
     }
     let client = Client::new(server_url(&cli.server)?, cli.agent)?;
     let (op, args) = match cli.command {
@@ -471,6 +495,7 @@ async fn run() -> Result<()> {
             to,
             project,
             format,
+            ..
         } => {
             let args = object(vec![
                 ("from", some(from)),
@@ -520,7 +545,18 @@ async fn run() -> Result<()> {
     Ok(())
 }
 
-async fn serve(port: u16, data_dir: Option<PathBuf>) -> Result<()> {
+/// `hora export --data <dir> --out <dir>`: the effective database (after
+/// plugin.toml's data_dir) copied under `out`, and its schema as the last
+/// line of standard output, as a Tracon node reads it.
+fn export_data(data: &std::path::Path, out: &std::path::Path) -> Result<()> {
+    let config = hora::plugin::PluginConfig::load(data)?;
+    let source = config.checked_store_dir(data)?;
+    let schema = hora::store::export(&source, out)?;
+    println!("{}", json!({ "schema": schema }));
+    Ok(())
+}
+
+async fn serve(port: u16, data_dir: Option<PathBuf>, read_only: bool) -> Result<()> {
     let data_dir = match data_dir {
         Some(dir) => dir,
         None => PathBuf::from(
@@ -528,7 +564,11 @@ async fn serve(port: u16, data_dir: Option<PathBuf>) -> Result<()> {
         )
         .join(".local/share/hora"),
     };
-    let store = Arc::new(Store::open(&data_dir)?);
+    let store = Arc::new(if read_only {
+        Store::open_read_only(&data_dir)?
+    } else {
+        Store::open(&data_dir)?
+    });
     // Socket activation hands over a listener; otherwise bind loopback.
     let mut fds = listenfd::ListenFd::from_env();
     let listener = match fds.take_tcp_listener(0)? {

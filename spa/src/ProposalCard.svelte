@@ -44,7 +44,7 @@
           · {entry.minutes ? formatMinutes(entry.minutes) : 'running'} · {entry.description}
         </span>
       </Row>
-      <span class="badge draft" title="Proposed by {proposal.author}{proposal.session ? ` in Tracon session ${proposal.session}` : ''}">{deleting ? 'delete' : 'change'} · {who(proposal.author)}</span>
+      <span class="badge draft" title="Proposed by {proposal.author}{proposal.session ? ` in Tracon session ${proposal.session}` : ''}{proposal.node ? ` on ${proposal.node}` : ''}">{deleting ? 'delete' : 'change'} · {who(proposal.author)}</span>
     </header>
 
     {#if deleting}

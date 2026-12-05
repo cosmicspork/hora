@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use chrono::{DateTime, FixedOffset};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -194,6 +195,11 @@ pub struct Caller {
     pub session: Option<String>,
     pub harness: Option<String>,
     pub channel: String,
+    /// For a write another node of the channel sent this node, the owner of
+    /// hora's data: the node the call was made on (`caller.node`) and when
+    /// (`caller.called_ms`). Absent otherwise.
+    pub node: Option<String>,
+    pub called_ms: Option<i64>,
 }
 
 impl Caller {
@@ -216,14 +222,32 @@ impl Caller {
     /// beside the author: up to [`MAX_SESSION`] visible ASCII characters, or
     /// none.
     pub fn session(&self) -> Option<String> {
-        self.session
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| {
-                !s.is_empty() && s.len() <= MAX_SESSION && s.bytes().all(|b| b.is_ascii_graphic())
-            })
-            .map(str::to_string)
+        recordable(self.session.as_deref())
     }
+
+    /// The node a forwarded write was made on, held to the same rule as
+    /// [`Caller::session`].
+    pub fn node(&self) -> Option<String> {
+        recordable(self.node.as_deref())
+    }
+
+    /// When a forwarded write was made, in local time, and never later than
+    /// `now`: two nodes' clocks may differ a little, and a time from the
+    /// future would be refused as one.
+    pub fn called(&self, now: DateTime<FixedOffset>) -> Option<DateTime<FixedOffset>> {
+        let called = crate::time::from_ms(self.called_ms?)?;
+        Some(called.min(now))
+    }
+}
+
+/// An id as hora records it: up to [`MAX_SESSION`] visible ASCII characters,
+/// or none.
+fn recordable(id: Option<&str>) -> Option<String> {
+    id.map(str::trim)
+        .filter(|s| {
+            !s.is_empty() && s.len() <= MAX_SESSION && s.bytes().all(|b| b.is_ascii_graphic())
+        })
+        .map(str::to_string)
 }
 
 /// Why a request was refused, and the check (1–7) that refused it.
@@ -358,6 +382,8 @@ fn verify(
         session: optional("session"),
         harness: optional("harness"),
         channel: channel.to_string(),
+        node: optional("node"),
+        called_ms: caller.get("called_ms").and_then(Value::as_i64),
     })
 }
 
@@ -593,6 +619,8 @@ mod tests {
             session: None,
             harness: harness.map(str::to_string),
             channel: "personal".into(),
+            node: None,
+            called_ms: None,
         };
         assert_eq!(
             caller("agent", Some("external")).actor(),
@@ -607,6 +635,36 @@ mod tests {
             Actor::Agent(UNNAMED_AGENT.into())
         );
         assert_eq!(caller("operator", Some("x")).actor(), Actor::Operator);
+    }
+
+    #[test]
+    fn a_forwarded_call_gives_its_node_and_a_call_time_no_later_than_now() {
+        let mut caller = Caller {
+            kind: "agent".into(),
+            session: Some("s".into()),
+            harness: Some("claude".into()),
+            channel: "personal".into(),
+            node: Some(" bazzite ".into()),
+            called_ms: Some(1_794_900_000_123),
+        };
+        assert_eq!(caller.node().as_deref(), Some("bazzite"));
+        let now = crate::time::from_ms(1_794_900_060_000).unwrap();
+        let called = caller.called(now).unwrap();
+        assert_eq!(
+            called.timestamp_millis(),
+            1_794_900_000_000,
+            "whole seconds"
+        );
+        caller.called_ms = Some(1_794_900_120_000);
+        assert_eq!(
+            caller.called(now),
+            Some(now),
+            "a call from the future is now"
+        );
+        caller.node = Some("has space".into());
+        caller.called_ms = None;
+        assert_eq!(caller.node(), None);
+        assert_eq!(caller.called(now), None);
     }
 
     #[test]

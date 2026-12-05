@@ -44,6 +44,11 @@ pub fn nonce() -> String {
 
 /// `exec` with the arguments and environment a node starts a plugin with.
 pub fn command(exec: &Path, socket: &Path, data: &Path) -> Command {
+    command_as(exec, socket, data, false)
+}
+
+/// The same, with `--read-only` as a node adds it off the data's owner.
+pub fn command_as(exec: &Path, socket: &Path, data: &Path, read_only: bool) -> Command {
     let mut cmd = Command::new(exec);
     cmd.env_clear()
         .env("TRACON_PLUGIN_TOKEN", TOKEN)
@@ -57,7 +62,47 @@ pub fn command(exec: &Path, socket: &Path, data: &Path) -> Command {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
+    if read_only {
+        cmd.arg("--read-only");
+    }
     cmd
+}
+
+/// What an export run printed and how it ended.
+pub struct Exported {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Exported {
+    /// The schema its last line of standard output gives.
+    pub fn schema(&self) -> Option<i64> {
+        let last = self.stdout.lines().last()?;
+        serde_json::from_str::<Value>(last).ok()?["schema"].as_i64()
+    }
+}
+
+/// `<exec> export --data <data> --out <out>` as a node runs it: an empty
+/// environment but for `TRACON_CONTRACT`, in the data directory.
+pub async fn export(exec: &Path, data: &Path, out: &Path) -> Exported {
+    let output = Command::new(exec)
+        .env_clear()
+        .env("TRACON_CONTRACT", "1")
+        .current_dir(data)
+        .arg("export")
+        .arg("--data")
+        .arg(data)
+        .arg("--out")
+        .arg(out)
+        .output()
+        .await
+        .unwrap();
+    Exported {
+        success: output.status.success(),
+        stdout: String::from_utf8_lossy(&output.stdout).into(),
+        stderr: String::from_utf8_lossy(&output.stderr).into(),
+    }
 }
 
 /// The unsigned context the node would send for a UI request.
@@ -213,8 +258,19 @@ impl Plugin {
         let data = dir.path().join("data");
         std::fs::create_dir_all(&data).unwrap();
         setup(&data);
+        Self::launch(exec, dir, data, false).await
+    }
+
+    /// Start `exec` with `--read-only` on `copy`, a read copy the test made,
+    /// as a node does where another node owns the data.
+    pub async fn start_read_only(exec: &Path, copy: &Path) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        Self::launch(exec, dir, copy.to_path_buf(), true).await
+    }
+
+    async fn launch(exec: &Path, dir: tempfile::TempDir, data: PathBuf, read_only: bool) -> Self {
         let socket = dir.path().join("hora.sock");
-        let child = command(exec, &socket, &data).spawn().unwrap();
+        let child = command_as(exec, &socket, &data, read_only).spawn().unwrap();
         let plugin = Self {
             child,
             socket,
@@ -280,6 +336,33 @@ impl Plugin {
             .await;
         assert_eq!(status, 200, "{answer}");
         answer
+    }
+
+    /// `tools/call` as the owner gets a write another node sent it: the
+    /// context names that node and when the call was made there.
+    pub async fn call_forwarded(
+        &self,
+        tool: &str,
+        arguments: Value,
+        harness: &str,
+        node: &str,
+        called_ms: i64,
+    ) -> Value {
+        let mut context = call_context_in(tool, &arguments, harness, Some("remote-session"));
+        context["caller"]["node"] = json!(node);
+        context["caller"]["called_ms"] = json!(called_ms);
+        let context = contract::sign(&context, &key());
+        let (status, answer) = self
+            .mcp(
+                &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                    "name": tool, "arguments": arguments, "_meta": {"tracon": context},
+                }}),
+            )
+            .await;
+        assert_eq!(status, 200, "{answer}");
+        let result = &answer["result"];
+        assert_eq!(result["isError"], false, "{answer}");
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
     }
 
     /// The JSON a successful tool call answered.

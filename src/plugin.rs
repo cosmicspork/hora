@@ -21,6 +21,14 @@
 //!
 //! The node starts hora with an empty environment (no `HOME`, no `PATH`), so
 //! everything else comes from `<data>/plugin.toml`.
+//!
+//! hora's data is replicated (`replica = "snapshot"` in the manifest): one
+//! node of a channel owns it, and the others hold a read copy, the owner's
+//! `hora export`. On those the node adds `--read-only` and names the copy as
+//! `--data`. hora then serves the copy from memory, reads no `plugin.toml`,
+//! opens no `agent_listen`, and refuses every write (`ops::dispatch`); the
+//! node sends write tools to the owner instead. A write the owner receives
+//! that way names the node it was made on and when, which hora records.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -47,7 +55,7 @@ use crate::contract::{self, ContractEnv, NonceCache, UiRequest};
 use crate::http::{self, App};
 use crate::model::Writer;
 use crate::ops;
-use crate::store::Store;
+use crate::store::{DB_FILE, Store};
 
 /// The contract version this build serves.
 pub const CONTRACT: &str = "1";
@@ -98,6 +106,28 @@ impl PluginConfig {
             Some(path) => data.join(path),
             None => data.to_path_buf(),
         }
+    }
+
+    /// Where the database lives, refusing a `data_dir` that points away from
+    /// a database in the data directory itself. A node that takes hora's data
+    /// from another node unpacks it there, so that database is the channel's
+    /// and a `data_dir` elsewhere would serve stale data in its place.
+    pub fn checked_store_dir(&self, data: &Path) -> Result<PathBuf> {
+        let dir = self.store_dir(data);
+        let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => a == b,
+        };
+        if !same(&dir, data) && data.join(DB_FILE).exists() {
+            bail!(
+                "{} holds {DB_FILE}, but plugin.toml's data_dir points at {}. A node that took \
+                 this channel's data from another node keeps it in its own data directory: \
+                 remove data_dir from plugin.toml",
+                data.display(),
+                dir.display()
+            );
+        }
+        Ok(dir)
     }
 }
 
@@ -331,6 +361,8 @@ impl Mcp {
         })?;
         let actor = caller.actor();
         let session = caller.session();
+        let node = caller.node();
+        let called = caller.called(crate::time::now());
         let args = arguments.cloned().unwrap_or_else(|| json!({}));
         let store = self.store.clone();
         let name = name.to_string();
@@ -338,6 +370,8 @@ impl Mcp {
             let by = Writer {
                 actor: &actor,
                 session: session.as_deref(),
+                node: node.as_deref(),
+                called,
             };
             ops::dispatch(&store, by, &name, args)
         })
@@ -445,11 +479,20 @@ async fn signalled() {
     }
 }
 
-pub async fn serve(socket: &Path, data: &Path) -> Result<()> {
+/// `read_only`: `data` is a read copy of data another node owns. It is the
+/// copy alone (no `plugin.toml`, no `data_dir`), and nothing is written there.
+pub async fn serve(socket: &Path, data: &Path, read_only: bool) -> Result<()> {
     let auth = Arc::new(auth(|k| std::env::var(k).ok()).map_err(anyhow::Error::msg)?);
-    let config = PluginConfig::load(data)?;
-    let store_dir = config.store_dir(data);
-    let store = Arc::new(Store::open(&store_dir)?);
+    let (config, store_dir, store) = if read_only {
+        let store = Store::open_read_only(data)?;
+        (PluginConfig::default(), data.to_path_buf(), store)
+    } else {
+        let config = PluginConfig::load(data)?;
+        let store_dir = config.checked_store_dir(data)?;
+        let store = Store::open(&store_dir)?;
+        (config, store_dir, store)
+    };
+    let store = Arc::new(store);
     // The socket has no origin: the node's signed context gates it.
     let app = App {
         store,
@@ -472,9 +515,10 @@ pub async fn serve(socket: &Path, data: &Path) -> Result<()> {
     };
     let listener = bind_socket(socket)?;
     eprintln!(
-        "hora: plugin on {} ({})",
+        "hora: plugin on {} ({}{})",
         socket.display(),
-        store_dir.display()
+        store_dir.display(),
+        if read_only { ", a read copy" } else { "" }
     );
 
     let (stop, stopped) = watch::channel(false);

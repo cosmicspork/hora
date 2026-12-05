@@ -269,6 +269,11 @@ pub fn dispatch<'a>(
     let by = by.into();
     let actor = by.actor;
     let op = find(name).ok_or_else(|| OpError::Unknown(name.to_string()))?;
+    // Every write, from a tool, the page or the agent API, comes through
+    // here, so a read copy refuses them all in one place.
+    if op.writes && store.read_only() {
+        return Err(OpError::Store(StoreError::ReadOnly));
+    }
     if op.operator_only && !actor.is_operator() {
         return Err(OpError::Store(StoreError::Forbidden(format!(
             "`{name}` is for the operator only."

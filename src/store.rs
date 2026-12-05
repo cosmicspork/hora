@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{Context, bail};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, backup::Backup, params};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -20,8 +20,18 @@ use crate::model::{
 use crate::time;
 
 pub const MAX_MINUTES: i64 = 1440;
+/// The database file, in the store's directory.
+pub const DB_FILE: &str = "hora.sqlite3";
+/// Why a read copy refuses a write.
+pub const READ_ONLY: &str = "This hora is a read copy of data another Tracon node owns, so it \
+     makes no changes. Writes go to the node that owns the data: Tracon sends hora's write tools \
+     there, and changes on the page are made in hora's page on that node.";
+/// The most an export may write: the node sends no snapshot over 64 MiB.
+pub const MAX_EXPORT_BYTES: u64 = 64 * 1024 * 1024;
 pub const LONG_MINUTES: i64 = 600;
 const MAX_REFS: usize = 20;
+/// How long a connection waits on another holding the database.
+const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 const MAX_TEXT: usize = 2000;
 const REF_KINDS: &[&str] = &[
     "workboard",
@@ -45,6 +55,8 @@ pub enum StoreError {
     Stale(String),
     /// The agent already has a pending proposal for this entry.
     PendingProposal(String),
+    /// This store is a read copy of data another Tracon node owns.
+    ReadOnly,
     Internal(String),
 }
 
@@ -63,6 +75,7 @@ impl std::fmt::Display for StoreError {
                 f,
                 "you already have a pending proposal for this entry: {id}; withdraw it first"
             ),
+            Self::ReadOnly => f.write_str(READ_ONLY),
         }
     }
 }
@@ -162,10 +175,24 @@ pub const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("revision", "session"),
     ("proposal", "session"),
     ("proposal", "decided_session"),
+    // The Tracon node that session ran on, for a write another node of the
+    // channel sent the node that owns the data.
+    ("entry", "node"),
+    ("revision", "node"),
+    ("proposal", "node"),
+    ("proposal", "decided_node"),
 ];
+
+/// The data schema version: how many [`MIGRATIONS`] a database has had, its
+/// `PRAGMA user_version`. An export prints it, and `tracon-plugin.toml`
+/// declares it as `data_schema`. [`ADDED_COLUMNS`] do not move it: a reader
+/// without them still reads the data, and a read copy gains them in memory.
+pub const DATA_SCHEMA: usize = MIGRATIONS.len();
 
 pub struct Store {
     connection: Mutex<Connection>,
+    /// A read copy: every write is refused (see [`Store::open_read_only`]).
+    read_only: bool,
 }
 
 /// The editable content of an entry, resolved and checked.
@@ -223,6 +250,7 @@ struct Row {
     state: EntryState,
     author: String,
     session: Option<String>,
+    node: Option<String>,
     import_key: Option<String>,
     deleted: bool,
     version: i64,
@@ -230,7 +258,7 @@ struct Row {
     updated_at: String,
 }
 
-const ROW_SELECT: &str = "SELECT e.id,e.project_id,p.slug,p.name,e.date,e.started_at,e.ended_at,e.minutes,e.description,e.billable,e.state,e.author,e.refs_json,e.import_key,e.deleted_at,e.version,e.created_at,e.updated_at,e.session FROM entry e JOIN project p ON p.id=e.project_id";
+const ROW_SELECT: &str = "SELECT e.id,e.project_id,p.slug,p.name,e.date,e.started_at,e.ended_at,e.minutes,e.description,e.billable,e.state,e.author,e.refs_json,e.import_key,e.deleted_at,e.version,e.created_at,e.updated_at,e.session,e.node FROM entry e JOIN project p ON p.id=e.project_id";
 
 fn row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     let instant = |idx: usize| -> rusqlite::Result<Option<DateTime<FixedOffset>>> {
@@ -272,6 +300,7 @@ fn row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         state: EntryState::parse(&state).unwrap_or(EntryState::Draft),
         author: row.get(11)?,
         session: row.get(18)?,
+        node: row.get(19)?,
         import_key: row.get(13)?,
         deleted: row.get::<_, Option<String>>(14)?.is_some(),
         version: row.get(15)?,
@@ -297,6 +326,7 @@ impl Row {
             state: self.state,
             author: self.author,
             session: self.session,
+            node: self.node,
             refs: c.refs,
             import_key: self.import_key,
             deleted: self.deleted,
@@ -314,10 +344,10 @@ impl Store {
         std::fs::create_dir_all(dir)
             .with_context(|| format!("creating data directory {}", dir.display()))?;
         set_mode(dir, 0o700)?;
-        let path = dir.join("hora.sqlite3");
+        let path = dir.join(DB_FILE);
         let mut connection = Connection::open(&path).context("opening hora database")?;
         set_mode(&path, 0o600)?;
-        connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        connection.busy_timeout(BUSY)?;
         connection.pragma_update(None, "foreign_keys", "ON")?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
@@ -331,7 +361,45 @@ impl Store {
         }
         Ok(Self {
             connection: Mutex::new(connection),
+            read_only: false,
         })
+    }
+
+    /// A read copy: the database in `dir`, loaded into memory and served from
+    /// there, so nothing is ever written to `dir`. A Tracon node keeps such a
+    /// copy of the data another node owns, and replaces it, restarting hora,
+    /// when a newer one arrives; this serves the data as it was at the start.
+    /// A copy from an older hora is brought up to this build's schema in
+    /// memory. Every write is refused with [`StoreError::ReadOnly`].
+    pub fn open_read_only(dir: &Path) -> anyhow::Result<Self> {
+        let path = dir.join(DB_FILE);
+        if !path.is_file() {
+            bail!("no {DB_FILE} in {}", dir.display());
+        }
+        let source = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .with_context(|| format!("opening {} read-only", path.display()))?;
+        source.busy_timeout(BUSY)?;
+        let mut connection = Connection::open_in_memory()?;
+        Backup::new(&source, &mut connection)?
+            .run_to_completion(i32::MAX, std::time::Duration::from_millis(50), None)
+            .with_context(|| format!("reading {}", path.display()))?;
+        drop(source);
+        migrate(&mut connection)?;
+        connection.pragma_update(None, "foreign_keys", "ON")?;
+        // A backstop behind the refusal in `ops::dispatch`.
+        connection.pragma_update(None, "query_only", "ON")?;
+        Ok(Self {
+            connection: Mutex::new(connection),
+            read_only: true,
+        })
+    }
+
+    /// Whether this is a read copy, which refuses every write.
+    pub fn read_only(&self) -> bool {
+        self.read_only
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, Connection>, StoreError> {
@@ -440,6 +508,7 @@ impl Store {
             running,
             drafts,
             proposals,
+            read_only: self.read_only,
         })
     }
 
@@ -500,7 +569,7 @@ impl Store {
         let connection = self.lock()?;
         load_row(&connection, id)?.ok_or(StoreError::NotFound)?;
         let mut statement = connection
-            .prepare("SELECT r.id,r.entry_id,r.version,r.actor,r.via,r.action,r.changes_json,r.reason,r.at,r.proposal_id,r.proposed_by,r.session,p.session FROM revision r LEFT JOIN proposal p ON p.id=r.proposal_id WHERE r.entry_id=?1 ORDER BY r.id")
+            .prepare("SELECT r.id,r.entry_id,r.version,r.actor,r.via,r.action,r.changes_json,r.reason,r.at,r.proposal_id,r.proposed_by,r.session,p.session,r.node FROM revision r LEFT JOIN proposal p ON p.id=r.proposal_id WHERE r.entry_id=?1 ORDER BY r.id")
             .map_err(internal)?;
         statement
             .query_map([id], |r| {
@@ -519,6 +588,7 @@ impl Store {
                     proposed_by: r.get(10)?,
                     session: r.get(11)?,
                     proposed_session: r.get(12)?,
+                    node: r.get(13)?,
                 })
             })
             .map_err(internal)?
@@ -605,7 +675,7 @@ impl Store {
         let date = match (&input.date, start) {
             (Some(date), _) => time::parse_date(date).map_err(invalid)?,
             (None, Some(start)) => start.date_naive(),
-            (None, None) => time::today(),
+            (None, None) => by.now().date_naive(),
         };
         let minutes = match (input.minutes, start, end) {
             (Some(minutes), _, _) => Some(minutes),
@@ -792,7 +862,7 @@ impl Store {
         let (project_id, project_slug, billable_default) = active_project(&tx, &input.project)?;
         let start = match &input.started_at {
             Some(raw) => time::parse_instant(raw).map_err(invalid)?,
-            None => time::now(),
+            None => by.now(),
         };
         let content = Content {
             project_id,
@@ -843,7 +913,7 @@ impl Store {
         let mut next = before.clone();
         let end = match &input.ended_at {
             Some(raw) => time::parse_instant(raw).map_err(invalid)?,
-            None => time::now(),
+            None => by.now(),
         };
         let start = before
             .start
@@ -936,7 +1006,7 @@ impl Store {
         };
         let id = Uuid::now_v7().to_string();
         tx.execute(
-            "INSERT INTO proposal(id,entry_id,entry_version,action,input_json,changes_json,reason,author,session,state,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',?10)",
+            "INSERT INTO proposal(id,entry_id,entry_version,action,input_json,changes_json,reason,author,session,node,state,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'pending',?11)",
             params![
                 id,
                 row.id,
@@ -947,6 +1017,7 @@ impl Store {
                 reason,
                 author,
                 by.session,
+                by.node,
                 time::utc_now()
             ],
         )
@@ -1208,8 +1279,8 @@ fn decide(
     note: Option<&str>,
 ) -> Result<(), StoreError> {
     tx.execute(
-        "UPDATE proposal SET state=?1,decided_by=?2,decided_session=?3,decided_at=?4,note=?5 WHERE id=?6 AND state='pending'",
-        params![state.as_str(), by.actor.label(), by.session, time::utc_now(), note, id],
+        "UPDATE proposal SET state=?1,decided_by=?2,decided_session=?3,decided_at=?4,note=?5,decided_node=?7 WHERE id=?6 AND state='pending'",
+        params![state.as_str(), by.actor.label(), by.session, time::utc_now(), note, id, by.node],
     )
     .map_err(internal)?;
     Ok(())
@@ -1231,10 +1302,12 @@ fn load_proposal(connection: &Connection, id: &str) -> Result<Proposal, StoreErr
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
+        Option<String>,
     );
     let fields: Option<Fields> = connection
         .query_row(
-            "SELECT id,entry_id,entry_version,action,changes_json,reason,author,state,note,decided_by,created_at,decided_at,session,decided_session FROM proposal WHERE id=?1",
+            "SELECT id,entry_id,entry_version,action,changes_json,reason,author,state,note,decided_by,created_at,decided_at,session,decided_session,node,decided_node FROM proposal WHERE id=?1",
             [id],
             |r| {
                 Ok((
@@ -1252,6 +1325,8 @@ fn load_proposal(connection: &Connection, id: &str) -> Result<Proposal, StoreErr
                     r.get(11)?,
                     r.get(12)?,
                     r.get(13)?,
+                    r.get(14)?,
+                    r.get(15)?,
                 ))
             },
         )
@@ -1272,6 +1347,8 @@ fn load_proposal(connection: &Connection, id: &str) -> Result<Proposal, StoreErr
         decided_at,
         session,
         decided_session,
+        node,
+        decided_node,
     ) = fields.ok_or(StoreError::NotFound)?;
     let state = ProposalState::parse(&state).unwrap_or(ProposalState::Pending);
     let row = load_row(connection, &entry_id)?.ok_or(StoreError::NotFound)?;
@@ -1285,10 +1362,12 @@ fn load_proposal(connection: &Connection, id: &str) -> Result<Proposal, StoreErr
         reason,
         author,
         session,
+        node,
         state,
         note,
         decided_by,
         decided_session,
+        decided_node,
         created_at,
         decided_at,
         stale,
@@ -1322,7 +1401,7 @@ fn insert(
     let id = Uuid::now_v7().to_string();
     let now = time::utc_now();
     tx.execute(
-        "INSERT INTO entry(id,project_id,date,started_at,ended_at,start_ms,end_ms,minutes,description,billable,state,author,refs_json,import_key,created_at,updated_at,session) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16)",
+        "INSERT INTO entry(id,project_id,date,started_at,ended_at,start_ms,end_ms,minutes,description,billable,state,author,refs_json,import_key,created_at,updated_at,session,node) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15,?16,?17)",
         params![
             id,
             content.project_id,
@@ -1340,6 +1419,7 @@ fn insert(
             import_key,
             now,
             by.session,
+            by.node,
         ],
     )
     .map_err(|err| match err {
@@ -1408,7 +1488,7 @@ fn revise(
     proposal: Option<&Accepted<'_>>,
 ) -> Result<(), StoreError> {
     tx.execute(
-        "INSERT INTO revision(entry_id,version,actor,via,action,changes_json,reason,at,proposal_id,proposed_by,session) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        "INSERT INTO revision(entry_id,version,actor,via,action,changes_json,reason,at,proposal_id,proposed_by,session,node) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
         params![
             id,
             version,
@@ -1421,6 +1501,7 @@ fn revise(
             proposal.map(|p| p.id),
             proposal.map(|p| p.author),
             by.session,
+            by.node,
         ],
     )
     .map_err(internal)?;
@@ -1727,8 +1808,7 @@ fn active_project(
 }
 
 fn migrate(connection: &mut Connection) -> anyhow::Result<()> {
-    let current: usize =
-        connection.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
+    let current = user_version(connection)?;
     if current > MIGRATIONS.len() {
         bail!(
             "this database is from a newer hora (schema {current}, this build knows {})",
@@ -1756,6 +1836,73 @@ fn migrate(connection: &mut Connection) -> anyhow::Result<()> {
     }
     tx.commit()?;
     Ok(())
+}
+
+fn user_version(connection: &Connection) -> rusqlite::Result<usize> {
+    connection
+        .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+        .map(|v| v as usize)
+}
+
+/// Writes a consistent copy of the database in `source` to `out`, an empty
+/// directory, and returns its data schema: what a Tracon node that owns
+/// hora's data sends the channel's other nodes. Safe while `serve` runs, as
+/// `VACUUM INTO` reads one snapshot of the database. The copy is in rollback
+/// journal mode with no sidecar files, so a read-only open needs nothing
+/// beside it, and at this build's schema, so a node that takes it as its own
+/// data opens it as it is.
+pub fn export(source: &Path, out: &Path) -> anyhow::Result<usize> {
+    let path = source.join(DB_FILE);
+    if !path.is_file() {
+        bail!(
+            "no {DB_FILE} in {}: hora has not run on this data yet",
+            source.display()
+        );
+    }
+    std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    if std::fs::read_dir(out)?.next().is_some() {
+        bail!("{} is not empty", out.display());
+    }
+    let target = out.join(DB_FILE);
+    let target_name = target
+        .to_str()
+        .with_context(|| format!("{} is not UTF-8", target.display()))?;
+    let reader = Connection::open_with_flags(
+        &path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .with_context(|| format!("opening {} read-only", path.display()))?;
+    reader.busy_timeout(BUSY)?;
+    let found = user_version(&reader)?;
+    if found > DATA_SCHEMA {
+        bail!(
+            "this database is from a newer hora (schema {found}, this build knows {DATA_SCHEMA})"
+        );
+    }
+    reader
+        .execute("VACUUM INTO ?1", [target_name])
+        .with_context(|| format!("copying {} into {}", path.display(), out.display()))?;
+    drop(reader);
+
+    let mut copy = Connection::open(&target).context("opening the copy")?;
+    copy.pragma_update(None, "journal_mode", "DELETE")?;
+    migrate(&mut copy)?;
+    let schema = user_version(&copy)?;
+    copy.close()
+        .map_err(|(_, e)| e)
+        .context("closing the copy")?;
+    set_mode(&target, 0o600)?;
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let sidecar = PathBuf::from(format!("{target_name}{suffix}"));
+        if sidecar.exists() {
+            bail!("the copy left {} behind", sidecar.display());
+        }
+    }
+    let size = std::fs::metadata(&target)?.len();
+    if size > MAX_EXPORT_BYTES {
+        bail!("the copy is {size} bytes; a Tracon node sends at most {MAX_EXPORT_BYTES}");
+    }
+    Ok(schema)
 }
 
 #[cfg(unix)]

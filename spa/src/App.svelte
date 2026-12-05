@@ -68,6 +68,9 @@
 
 <main>
   {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
+  {#if app?.read_only}
+    <Banner tone="info" role="status">A read copy: another Tracon node owns hora's data, and changes are made in hora's page there.</Banner>
+  {/if}
   {#if app}
     <TimerBar running={app.running} projects={app.projects} onchange={changed} onopen={(entry) => (editing = { entry, date: entry.date })} />
   {/if}
