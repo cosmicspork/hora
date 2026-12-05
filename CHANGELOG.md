@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0](https://github.com/cosmicspork/hora/compare/v0.7.0...v0.8.0) (2026-12-05)
+
+
+### Features
+
+* declare each tool's description and input schema in the manifest ([#22](https://github.com/cosmicspork/hora/issues/22)) ([14f9b8c](https://github.com/cosmicspork/hora/commit/14f9b8cf1333280efb3c727d2dd2b7eef995eba1))
+* keep the time zone in hora's data ([#25](https://github.com/cosmicspork/hora/issues/25)) ([81bf0a0](https://github.com/cosmicspork/hora/commit/81bf0a05304221687975715d10ee247bf7422845))
+* replicated data for Tracon 0.69 (replica, export, read-only serve) ([#24](https://github.com/cosmicspork/hora/issues/24)) ([814b9fd](https://github.com/cosmicspork/hora/commit/814b9fd37c89a8936ea859cb60b1c75cb5d50585))
+
 ## [0.7.0](https://github.com/cosmicspork/hora/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
