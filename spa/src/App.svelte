@@ -5,6 +5,7 @@
   import DraftsView from './DraftsView.svelte';
   import SummaryView from './SummaryView.svelte';
   import ProjectsView from './ProjectsView.svelte';
+  import TimezoneSetting from './TimezoneSetting.svelte';
   import EntryEditor from './EntryEditor.svelte';
   import { Banner, Empty, Segmented } from '@tracon/ui/svelte';
 
@@ -94,6 +95,7 @@
       <SummaryView today={app.today} projects={app.projects} {version} />
     {:else}
       <ProjectsView projects={app.projects} onchange={changed} />
+      <TimezoneSetting {app} onchange={changed} />
     {/if}
   {:else if !error}
     <Empty loading>Loading…</Empty>

@@ -39,7 +39,7 @@ exec = ["bin/hora", "serve"]
 #   proposal first, the withdrawal is refused.
 replica = "snapshot"
 export = ["bin/hora", "export"]
-data_schema = 2
+data_schema = 3
 
 # Each [[tool]] declares the description and input_schema `serve` lists
 # (tests/declared_tools.rs holds them to it), so the node offers the tools

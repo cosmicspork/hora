@@ -39,6 +39,10 @@ const NOT_TOOLS: &[(&str, &str)] = &[
         "project_update",
         "Renaming, archiving or changing a project's billable default changes how time is billed.",
     ),
+    (
+        "timezone_set",
+        "The time zone decides which day time is billed on and the offset every new time records.",
+    ),
 ];
 
 /// Routes with no single operation behind them, each with what serves the

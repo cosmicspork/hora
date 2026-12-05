@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 use crate::model::{
     ConfirmEntries, CreateProject, DecideProposal, DeleteEntry, EditEntry, Empty, Entry, Export,
-    ExportFormat, ExportQuery, ListEntries, ListProposals, LogEntry, ProposeChange, ShowEntry,
-    StartTimer, StopTimer, SummaryQuery, UpdateProject, WithdrawProposal, Writer,
+    ExportFormat, ExportQuery, ListEntries, ListProposals, LogEntry, ProposeChange, SetTimezone,
+    ShowEntry, StartTimer, StopTimer, SummaryQuery, UpdateProject, WithdrawProposal, Writer,
 };
 use crate::store::{Store, StoreError};
 
@@ -220,6 +220,13 @@ pub const OPS: &[Op] = &[
         true,
         "Change or archive a project. Operator only."
     ),
+    op!(
+        "timezone_set",
+        SetTimezone,
+        true,
+        true,
+        "Set the IANA time zone hora decides local time in (today, times without an offset, the offset a timer records), or null for the host's. Operator only."
+    ),
 ];
 
 pub fn find(name: &str) -> Option<&'static Op> {
@@ -310,6 +317,7 @@ pub fn dispatch<'a>(
         "time_confirm" => out(store.confirm(by, input(args)?)?),
         "project_create" => out(store.create_project(actor, input(args)?)?),
         "project_update" => out(store.update_project(actor, input(args)?)?),
+        "timezone_set" => out(store.set_timezone(actor, input(args)?)?),
         _ => Err(OpError::Unknown(name.to_string())),
     }
 }

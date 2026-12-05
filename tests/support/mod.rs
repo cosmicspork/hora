@@ -258,19 +258,41 @@ impl Plugin {
         let data = dir.path().join("data");
         std::fs::create_dir_all(&data).unwrap();
         setup(&data);
-        Self::launch(exec, dir, data, false).await
+        Self::launch(exec, dir, data, false, &[]).await
+    }
+
+    /// Start the built binary with `env` added to the node's environment,
+    /// such as `TZ=UTC` for a host in UTC.
+    pub async fn start_env(env: &[(&str, &str)]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        Self::launch(Path::new(BIN), dir, data, false, env).await
     }
 
     /// Start `exec` with `--read-only` on `copy`, a read copy the test made,
     /// as a node does where another node owns the data.
     pub async fn start_read_only(exec: &Path, copy: &Path) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        Self::launch(exec, dir, copy.to_path_buf(), true).await
+        Self::start_read_only_env(exec, copy, &[]).await
     }
 
-    async fn launch(exec: &Path, dir: tempfile::TempDir, data: PathBuf, read_only: bool) -> Self {
+    /// The same, with `env` added.
+    pub async fn start_read_only_env(exec: &Path, copy: &Path, env: &[(&str, &str)]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        Self::launch(exec, dir, copy.to_path_buf(), true, env).await
+    }
+
+    async fn launch(
+        exec: &Path,
+        dir: tempfile::TempDir,
+        data: PathBuf,
+        read_only: bool,
+        env: &[(&str, &str)],
+    ) -> Self {
         let socket = dir.path().join("hora.sock");
-        let child = command_as(exec, &socket, &data, read_only).spawn().unwrap();
+        let mut command = command_as(exec, &socket, &data, read_only);
+        command.envs(env.iter().copied());
+        let child = command.spawn().unwrap();
         let plugin = Self {
             child,
             socket,

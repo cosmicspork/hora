@@ -3,6 +3,8 @@
 //! registry publishes and a Tracon plugin manifest will reuse.
 
 use chrono::{DateTime, FixedOffset};
+
+use crate::time::Zone;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -47,10 +49,11 @@ pub struct Writer<'a> {
     /// channel sent this write to the node that owns hora's data. Recorded
     /// beside the session, which is that node's.
     pub node: Option<&'a str>,
-    /// When the call was made, for a write another node sent: it may have
-    /// waited for this node, so it stands in for "now" where an operation
-    /// takes the time from the clock (a timer's start or stop, a log's date).
-    pub called: Option<DateTime<FixedOffset>>,
+    /// When the call was made (epoch ms), for a write another node sent: it
+    /// may have waited for this node, so it stands in for "now" where an
+    /// operation takes the time from the clock (a timer's start or stop, a
+    /// log's date), in hora's time zone.
+    pub called_ms: Option<i64>,
 }
 
 impl<'a> From<&'a Actor> for Writer<'a> {
@@ -59,15 +62,18 @@ impl<'a> From<&'a Actor> for Writer<'a> {
             actor,
             session: None,
             node: None,
-            called: None,
+            called_ms: None,
         }
     }
 }
 
 impl Writer<'_> {
-    /// The time this write takes as now: when the call was made, or the clock.
-    pub fn now(&self) -> DateTime<FixedOffset> {
-        self.called.unwrap_or_else(crate::time::now)
+    /// The time this write takes as now, in `zone`: when the call was made,
+    /// or the clock.
+    pub fn now(&self, zone: Zone) -> DateTime<FixedOffset> {
+        self.called_ms
+            .and_then(|ms| zone.at_ms(ms))
+            .unwrap_or_else(|| zone.now())
     }
 }
 
@@ -292,6 +298,11 @@ pub struct State {
     /// refused here.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
+    /// The IANA time zone `today`, `utc_offset` and times without an offset
+    /// are in: the operator's setting, or the host's zone when it can be told.
+    pub timezone: Option<String>,
+    /// `setting` when the operator set the zone, `host` for the fallback.
+    pub timezone_source: &'static str,
 }
 
 /// An export: the file's name, media type and text.
@@ -583,6 +594,14 @@ pub struct ExportQuery {
     /// Project slug.
     #[serde(default)]
     pub project: Option<String>,
+}
+
+/// Set the time zone hora decides local time in. Operator only.
+#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct SetTimezone {
+    /// An IANA name, such as `Asia/Kolkata`, or null to use the host's zone.
+    pub timezone: Option<String>,
 }
 
 /// Add a project. Operator only.

@@ -14,10 +14,10 @@ use uuid::Uuid;
 use crate::model::{
     Actor, ConfirmEntries, CreateProject, DecideProposal, DeleteEntry, EditEntry, Entry,
     EntryState, Grouping, ListEntries, ListProposals, LogEntry, Project, Proposal, ProposalState,
-    ProposeChange, Revision, StartTimer, State, StopTimer, Summary, SummaryQuery, SummaryRow,
-    Totals, UpdateProject, Warning, WithdrawProposal, Writer,
+    ProposeChange, Revision, SetTimezone, StartTimer, State, StopTimer, Summary, SummaryQuery,
+    SummaryRow, Totals, UpdateProject, Warning, WithdrawProposal, Writer,
 };
-use crate::time;
+use crate::time::{self, Zone};
 
 pub const MAX_MINUTES: i64 = 1440;
 /// The database file, in the store's directory.
@@ -161,6 +161,14 @@ CREATE INDEX proposal_entry ON proposal(entry_id, state);
 CREATE UNIQUE INDEX proposal_one_pending ON proposal(entry_id, author) WHERE state='pending';
 ALTER TABLE revision ADD COLUMN proposal_id TEXT REFERENCES proposal(id);
 ALTER TABLE revision ADD COLUMN proposed_by TEXT;
+", "
+-- The operator's settings, kept with the data so they travel with it.
+CREATE TABLE setting(
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 "];
 
 /// Nullable columns added outside [`MIGRATIONS`], so `user_version` does not
@@ -483,6 +491,7 @@ impl Store {
 
     pub fn state(&self) -> Result<State, StoreError> {
         let connection = self.lock()?;
+        let zone = read_zone(&connection)?;
         let projects = read_projects(&connection)?;
         let running = running_row(&connection)?
             .map(|row| with_warnings(&connection, row))
@@ -502,14 +511,53 @@ impl Store {
             )
             .map_err(internal)?;
         Ok(State {
-            today: time::today().to_string(),
-            utc_offset: time::now().offset().to_string(),
+            today: zone.today().to_string(),
+            utc_offset: zone.now().offset().to_string(),
             projects,
             running,
             drafts,
             proposals,
             read_only: self.read_only,
+            timezone: zone.name(),
+            timezone_source: if zone.is_set() { "setting" } else { "host" },
         })
+    }
+
+    /// The time zone hora decides local time in.
+    pub fn zone(&self) -> Result<Zone, StoreError> {
+        read_zone(&*self.lock()?)
+    }
+
+    /// Set the time zone, or clear it to use the host's. Operator only.
+    /// Entries keep the offsets they were recorded with; this changes only
+    /// how hora reads and records local time from now on.
+    pub fn set_timezone(&self, actor: &Actor, input: SetTimezone) -> Result<State, StoreError> {
+        operator_only(actor, "Only the operator sets the time zone.")?;
+        let name = input
+            .timezone
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty());
+        {
+            let connection = self.lock()?;
+            match name {
+                Some(name) => {
+                    let tz = Zone::parse_name(name).map_err(invalid)?;
+                    connection
+                        .execute(
+                            "INSERT INTO setting(key,value,updated_by,updated_at) VALUES('timezone',?1,?2,?3) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                            params![tz.name(), actor.label(), time::utc_now()],
+                        )
+                        .map_err(internal)?;
+                }
+                None => {
+                    connection
+                        .execute("DELETE FROM setting WHERE key='timezone'", [])
+                        .map_err(internal)?;
+                }
+            }
+        }
+        self.state()
     }
 
     pub fn running(&self) -> Result<Option<Entry>, StoreError> {
@@ -526,9 +574,10 @@ impl Store {
     }
 
     pub fn entries(&self, filter: &ListEntries) -> Result<Vec<Entry>, StoreError> {
+        let connection = self.lock()?;
         let to = match &filter.to {
             Some(to) => time::parse_date(to).map_err(invalid)?,
-            None => time::today(),
+            None => read_zone(&connection)?.today(),
         };
         let from = match &filter.from {
             Some(from) => time::parse_date(from).map_err(invalid)?,
@@ -537,7 +586,7 @@ impl Store {
         if from > to {
             return Err(invalid("`from` is after `to`"));
         }
-        let connection = self.lock()?;
+
         let project_id = match &filter.project {
             Some(slug) => Some(project_id(&connection, slug)?),
             None => None,
@@ -660,22 +709,23 @@ impl Store {
         let mut connection = self.lock()?;
         let tx = connection.transaction().map_err(internal)?;
         let (project_id, project_slug, billable_default) = active_project(&tx, &input.project)?;
+        let zone = read_zone(&tx)?;
         let start = input
             .started_at
             .as_deref()
-            .map(time::parse_instant)
+            .map(|raw| zone.parse_instant(raw))
             .transpose()
             .map_err(invalid)?;
         let end = input
             .ended_at
             .as_deref()
-            .map(time::parse_instant)
+            .map(|raw| zone.parse_instant(raw))
             .transpose()
             .map_err(invalid)?;
         let date = match (&input.date, start) {
             (Some(date), _) => time::parse_date(date).map_err(invalid)?,
             (None, Some(start)) => start.date_naive(),
-            (None, None) => by.now().date_naive(),
+            (None, None) => by.now(zone).date_naive(),
         };
         let minutes = match (input.minutes, start, end) {
             (Some(minutes), _, _) => Some(minutes),
@@ -697,7 +747,7 @@ impl Store {
             billable: input.billable.unwrap_or(billable_default),
             refs: normalize_refs(&input.refs)?,
         };
-        validate(&content)?;
+        validate(&content, zone)?;
         let import_key = optional_text("import_key", input.import_key.as_deref(), 200)?;
         if let Some(key) = &import_key {
             let existing: Option<String> = tx
@@ -860,9 +910,10 @@ impl Store {
             return Err(StoreError::TimerRunning(row.id));
         }
         let (project_id, project_slug, billable_default) = active_project(&tx, &input.project)?;
+        let zone = read_zone(&tx)?;
         let start = match &input.started_at {
-            Some(raw) => time::parse_instant(raw).map_err(invalid)?,
-            None => by.now(),
+            Some(raw) => zone.parse_instant(raw).map_err(invalid)?,
+            None => by.now(zone),
         };
         let content = Content {
             project_id,
@@ -875,7 +926,7 @@ impl Store {
             billable: input.billable.unwrap_or(billable_default),
             refs: normalize_refs(&input.refs)?,
         };
-        validate(&content)?;
+        validate(&content, zone)?;
         let state = initial_state(actor);
         let id = insert(&tx, by, &content, state, None)?;
         revise(
@@ -911,9 +962,10 @@ impl Store {
         }
         let before = row.content.clone();
         let mut next = before.clone();
+        let zone = read_zone(&tx)?;
         let end = match &input.ended_at {
-            Some(raw) => time::parse_instant(raw).map_err(invalid)?,
-            None => by.now(),
+            Some(raw) => zone.parse_instant(raw).map_err(invalid)?,
+            None => by.now(zone),
         };
         let start = before
             .start
@@ -932,7 +984,7 @@ impl Store {
         if let Some(description) = &input.description {
             next.description = description.trim().to_string();
         }
-        validate(&next)?;
+        validate(&next, zone)?;
         let version = write_content(&tx, &row.id, &next)?;
         revise(
             &tx,
@@ -1182,6 +1234,7 @@ fn apply_edit(tx: &Transaction<'_>, row: &Row, input: &EditEntry) -> Result<Cont
             "Stop the timer before changing its end, minutes or times.",
         ));
     }
+    let zone = read_zone(tx)?;
     let mut times_changed = false;
     if input.clear_times {
         next.start = None;
@@ -1189,11 +1242,11 @@ fn apply_edit(tx: &Transaction<'_>, row: &Row, input: &EditEntry) -> Result<Cont
         times_changed = true;
     }
     if let Some(raw) = &input.started_at {
-        next.start = Some(time::parse_instant(raw).map_err(invalid)?);
+        next.start = Some(zone.parse_instant(raw).map_err(invalid)?);
         times_changed = true;
     }
     if let Some(raw) = &input.ended_at {
-        next.end = Some(time::parse_instant(raw).map_err(invalid)?);
+        next.end = Some(zone.parse_instant(raw).map_err(invalid)?);
         times_changed = true;
     }
     match &input.date {
@@ -1223,7 +1276,7 @@ fn apply_edit(tx: &Transaction<'_>, row: &Row, input: &EditEntry) -> Result<Cont
     if let Some(refs) = &input.refs {
         next.refs = normalize_refs(refs)?;
     }
-    validate(&next)?;
+    validate(&next, zone)?;
     Ok(next)
 }
 
@@ -1541,7 +1594,7 @@ fn running_row(connection: &Connection) -> Result<Option<Row>, StoreError> {
 fn with_warnings(connection: &Connection, row: Row) -> Result<Entry, StoreError> {
     let mut warnings = Vec::new();
     let c = &row.content;
-    let now_ms = time::now().timestamp_millis();
+    let now_ms = chrono::Utc::now().timestamp_millis();
     if !row.deleted {
         match (c.start_ms(), c.minutes) {
             (Some(start), None) if now_ms - start > LONG_MINUTES * 60_000 => {
@@ -1593,7 +1646,7 @@ fn with_warnings(connection: &Connection, row: Row) -> Result<Entry, StoreError>
     Ok(row.into_entry(warnings, pending))
 }
 
-fn validate(c: &Content) -> Result<(), StoreError> {
+fn validate(c: &Content, zone: Zone) -> Result<(), StoreError> {
     if c.description.is_empty() {
         return Err(invalid("`description` is required"));
     }
@@ -1610,7 +1663,7 @@ fn validate(c: &Content) -> Result<(), StoreError> {
     if c.end.is_some() && c.start.is_none() {
         return Err(invalid("`ended_at` needs `started_at`"));
     }
-    let now = time::now();
+    let now = zone.now();
     let slack = chrono::Duration::minutes(5);
     if let Some(start) = c.start {
         if start > now + slack {
@@ -1643,7 +1696,7 @@ fn validate(c: &Content) -> Result<(), StoreError> {
             ));
         }
     }
-    if c.date > time::today() + chrono::Duration::days(1) {
+    if c.date > zone.today() + chrono::Duration::days(1) {
         return Err(invalid("`date` is in the future"));
     }
     Ok(())
@@ -1836,6 +1889,28 @@ fn migrate(connection: &mut Connection) -> anyhow::Result<()> {
     }
     tx.commit()?;
     Ok(())
+}
+
+/// The operator's time zone setting, or the host's zone. A name this build's
+/// zone database does not know (set by a newer hora) falls back to the host,
+/// and says so.
+fn read_zone(connection: &Connection) -> Result<Zone, StoreError> {
+    let name: Option<String> = connection
+        .query_row("SELECT value FROM setting WHERE key='timezone'", [], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(internal)?;
+    Ok(match name {
+        None => Zone::Host,
+        Some(name) => match Zone::parse_name(&name) {
+            Ok(tz) => Zone::Named(tz),
+            Err(err) => {
+                eprintln!("hora: the timezone setting is unusable, using the host's: {err}");
+                Zone::Host
+            }
+        },
+    })
 }
 
 fn user_version(connection: &Connection) -> rusqlite::Result<usize> {

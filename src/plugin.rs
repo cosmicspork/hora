@@ -362,7 +362,7 @@ impl Mcp {
         let actor = caller.actor();
         let session = caller.session();
         let node = caller.node();
-        let called = caller.called(crate::time::now());
+        let called_ms = caller.called_ms(now_ms());
         let args = arguments.cloned().unwrap_or_else(|| json!({}));
         let store = self.store.clone();
         let name = name.to_string();
@@ -371,7 +371,7 @@ impl Mcp {
                 actor: &actor,
                 session: session.as_deref(),
                 node: node.as_deref(),
-                called,
+                called_ms,
             };
             ops::dispatch(&store, by, &name, args)
         })
