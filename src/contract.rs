@@ -16,7 +16,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use chrono::{DateTime, FixedOffset};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -231,12 +230,11 @@ impl Caller {
         recordable(self.node.as_deref())
     }
 
-    /// When a forwarded write was made, in local time, and never later than
-    /// `now`: two nodes' clocks may differ a little, and a time from the
-    /// future would be refused as one.
-    pub fn called(&self, now: DateTime<FixedOffset>) -> Option<DateTime<FixedOffset>> {
-        let called = crate::time::from_ms(self.called_ms?)?;
-        Some(called.min(now))
+    /// When a forwarded write was made (epoch ms), never later than `now_ms`:
+    /// two nodes' clocks may differ a little, and a time from the future
+    /// would be refused as one. The store reads it in hora's time zone.
+    pub fn called_ms(&self, now_ms: i64) -> Option<i64> {
+        Some(self.called_ms?.min(now_ms))
     }
 }
 
@@ -648,23 +646,18 @@ mod tests {
             called_ms: Some(1_794_900_000_123),
         };
         assert_eq!(caller.node().as_deref(), Some("bazzite"));
-        let now = crate::time::from_ms(1_794_900_060_000).unwrap();
-        let called = caller.called(now).unwrap();
-        assert_eq!(
-            called.timestamp_millis(),
-            1_794_900_000_000,
-            "whole seconds"
-        );
+        let now = 1_794_900_060_000;
+        assert_eq!(caller.called_ms(now), Some(1_794_900_000_123));
         caller.called_ms = Some(1_794_900_120_000);
         assert_eq!(
-            caller.called(now),
+            caller.called_ms(now),
             Some(now),
             "a call from the future is now"
         );
         caller.node = Some("has space".into());
         caller.called_ms = None;
         assert_eq!(caller.node(), None);
-        assert_eq!(caller.called(now), None);
+        assert_eq!(caller.called_ms(now), None);
     }
 
     #[test]

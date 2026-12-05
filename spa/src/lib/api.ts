@@ -49,6 +49,10 @@ export interface AppState {
   proposals: number;
   /** A read copy of data another Tracon node owns: every change is refused. */
   read_only?: boolean;
+  /** The IANA zone `today` and times without an offset are in, when known. */
+  timezone: string | null;
+  /** `setting` when the operator chose the zone, `host` for the host's. */
+  timezone_source: 'setting' | 'host';
 }
 
 export interface Revision {
@@ -174,7 +178,8 @@ export const api = {
   createProject: (input: { slug: string; name: string; client?: string; billable_default?: boolean }) =>
     op<Project>('project_create', input),
   updateProject: (input: { slug: string; version: number; name?: string; client?: string; billable_default?: boolean; archived?: boolean }) =>
-    op<Project>('project_update', input)
+    op<Project>('project_update', input),
+  setTimezone: (timezone: string | null) => op<AppState>('timezone_set', { timezone })
 };
 
 export function exportUrl(format: 'csv' | 'jsonl', from: string, to: string, project?: string): string {

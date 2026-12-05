@@ -2,10 +2,10 @@ use chrono::Duration;
 use hora::model::{
     Actor, ConfirmEntries, CreateProject, DecideProposal, DeleteEntry, EditEntry, EntryState,
     EntryVersion, Grouping, ListEntries, ListProposals, LogEntry, ProposalState, ProposeChange,
-    StartTimer, StopTimer, SummaryQuery, WithdrawProposal, Writer,
+    SetTimezone, StartTimer, StopTimer, SummaryQuery, WithdrawProposal, Writer,
 };
 use hora::store::{Store, StoreError};
-use hora::time;
+use hora::time::{self, Zone};
 
 fn agent() -> Actor {
     Actor::Agent("claude-code".into())
@@ -30,7 +30,7 @@ fn setup() -> (tempfile::TempDir, Store) {
 
 /// Yesterday at `hh:mm` local time, as a naive string the server reads as local.
 fn yesterday(hm: &str) -> String {
-    format!("{} {hm}", time::today() - Duration::days(1))
+    format!("{} {hm}", Zone::Host.today() - Duration::days(1))
 }
 
 fn log(minutes: i64) -> LogEntry {
@@ -151,7 +151,7 @@ fn deleted_entries_leave_lists_but_keep_history() {
 #[test]
 fn one_timer_runs_and_agents_cannot_stop_the_operators() {
     let (_dir, store) = setup();
-    let started_at = time::format(&(time::now() - Duration::minutes(50)));
+    let started_at = time::format(&(Zone::Host.now() - Duration::minutes(50)));
     let timer = store
         .start(
             &Actor::Operator,
@@ -209,7 +209,7 @@ fn times_are_checked() {
     assert_eq!(spanned.minutes, Some(90), "minutes default to the span");
     assert_eq!(
         spanned.date,
-        (time::today() - Duration::days(1)).to_string()
+        (Zone::Host.today() - Duration::days(1)).to_string()
     );
 
     let cases = [
@@ -224,7 +224,7 @@ fn times_are_checked() {
             ..log(30)
         },
         LogEntry {
-            date: Some(time::today().to_string()),
+            date: Some(Zone::Host.today().to_string()),
             started_at: Some(yesterday("17:00")),
             ..log(30)
         },
@@ -245,7 +245,7 @@ fn times_are_checked() {
             ..log(30)
         },
         LogEntry {
-            started_at: Some(format!("{} 23:00", time::today() + Duration::days(1))),
+            started_at: Some(format!("{} 23:00", Zone::Host.today() + Duration::days(1))),
             minutes: Some(30),
             ..log(30)
         },
@@ -327,7 +327,7 @@ fn summary_splits_confirmed_billable_nonbillable_and_drafts() {
         )
         .unwrap();
     store.log(&agent(), log(15)).unwrap();
-    let today = time::today().to_string();
+    let today = Zone::Host.today().to_string();
     let summary = store
         .summary(&SummaryQuery {
             from: today.clone(),
@@ -638,7 +638,7 @@ fn a_version_1_database_is_upgraded_in_place() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, hora::store::DATA_SCHEMA as i64);
     let history = store.history("e").unwrap();
     assert_eq!(history.len(), 1);
     assert!(history[0].proposed_by.is_none());
@@ -745,7 +745,7 @@ fn every_write_records_its_session_beside_the_author() {
             StartTimer {
                 project: "acme".into(),
                 description: "timer".into(),
-                started_at: Some(time::format(&(time::now() - Duration::minutes(30)))),
+                started_at: Some(time::format(&(Zone::Host.now() - Duration::minutes(30)))),
                 ..Default::default()
             },
         )
@@ -827,7 +827,7 @@ fn the_session_columns_are_added_once_and_user_version_stays() {
         user_version(dir.path()),
         hora::store::MIGRATIONS.len() as i64
     );
-    assert_eq!(user_version(dir.path()), 2);
+    assert_eq!(user_version(dir.path()), 3);
     for (table, column) in hora::store::ADDED_COLUMNS {
         let found = columns(dir.path(), table)
             .iter()
@@ -840,7 +840,7 @@ fn the_session_columns_are_added_once_and_user_version_stays() {
 /// A database as hora 0.3.0 left it: schema 2, no session columns.
 fn hora_0_3_database(dir: &std::path::Path) {
     let connection = rusqlite::Connection::open(dir.join("hora.sqlite3")).unwrap();
-    for sql in hora::store::MIGRATIONS {
+    for sql in &hora::store::MIGRATIONS[..2] {
         connection.execute_batch(sql).unwrap();
     }
     connection
@@ -860,7 +860,7 @@ fn a_hora_0_3_database_opens_and_its_rows_have_no_session() {
     hora_0_3_database(dir.path());
     assert!(!columns(dir.path(), "revision").contains(&"session".to_string()));
     let store = Store::open(dir.path()).unwrap();
-    assert_eq!(user_version(dir.path()), 2);
+    assert_eq!(user_version(dir.path()), 3);
     assert!(columns(dir.path(), "revision").contains(&"session".to_string()));
 
     let entry = store.entry("e").unwrap();
@@ -881,65 +881,42 @@ fn a_hora_0_3_database_opens_and_its_rows_have_no_session() {
     assert_eq!(history[1].proposed_by.as_deref(), Some("agent:claude"));
 }
 
-/// Rollback: after this build opens a database, hora 0.3.0's own statements
-/// (copied from its store) still run against it, and its schema check still
-/// passes, so the older binary can be put back.
+/// Schema 3 adds the operator's settings. A schema 2 database (as hora 0.3
+/// to 0.7 left it) is upgraded in place, keeps every row, and has no time
+/// zone set, so it goes on in the host's zone until the operator sets one.
+/// From then on a hora that knows only schema 2 refuses the database, as it
+/// refuses any newer one, so going back means restoring a backup.
 #[test]
-fn hora_0_3_still_reads_and_writes_a_database_this_build_opened() {
+fn a_schema_2_database_upgrades_to_3_with_no_time_zone_set() {
     let dir = tempfile::tempdir().unwrap();
     hora_0_3_database(dir.path());
     let store = Store::open(dir.path()).unwrap();
-    let agent = agent();
-    let mine = store.log(in_session(&agent, "s-new"), log(30)).unwrap();
-    drop(store);
+    assert_eq!(user_version(dir.path()), 3);
+    assert_eq!(hora::store::DATA_SCHEMA, 3);
+    assert_eq!(
+        columns(dir.path(), "setting"),
+        ["key", "value", "updated_by", "updated_at"]
+    );
+    assert_eq!(store.entry("e").unwrap().minutes, Some(60));
+    assert_eq!(store.zone().unwrap(), Zone::Host);
+    let state = store.state().unwrap();
+    assert_eq!(state.timezone_source, "host");
 
-    let old = rusqlite::Connection::open(dir.path().join("hora.sqlite3")).unwrap();
-    // 0.3.0 refuses a database whose user_version is above its 2 migrations.
-    let version: i64 = old
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert!(version <= 2);
-    old.execute(
-        "INSERT INTO entry(id,project_id,date,started_at,ended_at,start_ms,end_ms,minutes,description,billable,state,author,refs_json,import_key,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?15)",
-        rusqlite::params!["old", "p", "2026-11-02", None::<String>, None::<String>, None::<i64>, None::<i64>, 15, "From 0.3", true, "draft", "agent:old", "[]", None::<String>, "2026-11-02T00:00:00Z"],
-    )
-    .unwrap();
-    old.execute(
-        "INSERT INTO revision(entry_id,version,actor,via,action,changes_json,reason,at,proposal_id,proposed_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        rusqlite::params!["old", 1, "agent:old", "agent", "create", "{}", None::<String>, "2026-11-02T00:00:00Z", None::<String>, None::<String>],
-    )
-    .unwrap();
-    old.execute(
-        "UPDATE proposal SET state=?1,decided_by=?2,decided_at=?3,note=?4 WHERE id=?5 AND state='pending'",
-        rusqlite::params!["rejected", "operator", "2026-11-02T00:00:00Z", None::<String>, "q"],
-    )
-    .unwrap();
-    let rows: i64 = old
-        .query_row(
-            "SELECT count(*) FROM (SELECT e.id,e.project_id,p.slug,p.name,e.date,e.started_at,e.ended_at,e.minutes,e.description,e.billable,e.state,e.author,e.refs_json,e.import_key,e.deleted_at,e.version,e.created_at,e.updated_at FROM entry e JOIN project p ON p.id=e.project_id)",
-            [],
-            |r| r.get(0),
+    let set = store
+        .set_timezone(
+            &Actor::Operator,
+            SetTimezone {
+                timezone: Some("Asia/Kolkata".into()),
+            },
         )
         .unwrap();
-    assert_eq!(rows, 3);
-    old.query_row(
-        "SELECT id,entry_id,version,actor,via,action,changes_json,reason,at,proposal_id,proposed_by FROM revision WHERE entry_id=?1 ORDER BY id",
-        [&mine.id],
-        |_| Ok(()),
-    )
-    .unwrap();
-    drop(old);
-
-    // Back on this build, the old binary's rows simply have no session.
-    let store = Store::open(dir.path()).unwrap();
-    assert!(store.entry("old").unwrap().session.is_none());
-    assert!(store.history("old").unwrap()[0].session.is_none());
+    assert_eq!(set.timezone.as_deref(), Some("Asia/Kolkata"));
+    drop(store);
+    // The setting is in the database, so it survives a restart.
     assert_eq!(
-        store.entry(&mine.id).unwrap().session.as_deref(),
-        Some("s-new")
+        Store::open(dir.path()).unwrap().zone().unwrap(),
+        Zone::Named(chrono_tz::Asia::Kolkata)
     );
-    let rejected = store.proposals(&ListProposals::default()).unwrap();
-    assert!(rejected[0].decided_session.is_none());
 }
 
 // ---- Read copies --------------------------------------------------------------
@@ -961,6 +938,8 @@ fn a_read_copy_from_an_older_hora_is_read_in_memory_and_left_alone() {
     assert!(store.history("e").unwrap()[0].node.is_none());
     assert_eq!(store.proposals(&ListProposals::default()).unwrap().len(), 1);
     assert!(store.state().unwrap().read_only);
+    // Migrated to schema 3 in memory: no time zone set, so the host's.
+    assert_eq!(store.zone().unwrap(), Zone::Host);
 
     // Every write is refused, through the registry with its own error, and
     // below it by the database itself.
@@ -1002,4 +981,152 @@ fn a_read_copy_needs_a_database_this_build_reads() {
         .unwrap();
     let err = Store::open_read_only(dir.path()).err().unwrap();
     assert!(format!("{err:#}").contains("newer hora"), "{err:#}");
+}
+
+// ---- Time zone ----------------------------------------------------------------
+
+fn set_zone(store: &Store, name: Option<&str>) -> hora::model::State {
+    store
+        .set_timezone(
+            &Actor::Operator,
+            SetTimezone {
+                timezone: name.map(str::to_string),
+            },
+        )
+        .unwrap()
+}
+
+#[test]
+fn the_time_zone_setting_decides_local_time_and_unset_falls_back_to_the_host() {
+    let (_dir, store) = setup();
+    let state = store.state().unwrap();
+    assert_eq!(state.timezone_source, "host");
+    assert_eq!(state.utc_offset, Zone::Host.now().offset().to_string());
+
+    let state = set_zone(&store, Some("Asia/Kolkata"));
+    assert_eq!(state.timezone.as_deref(), Some("Asia/Kolkata"));
+    assert_eq!(state.timezone_source, "setting");
+    assert_eq!(state.utc_offset, "+05:30");
+    let kolkata = Zone::Named(chrono_tz::Asia::Kolkata);
+    assert_eq!(state.today, kolkata.today().to_string());
+
+    // A time typed without an offset is read in the zone; one with an offset
+    // keeps it.
+    let day = kolkata.today() - Duration::days(1);
+    let naive = store
+        .log(
+            &Actor::Operator,
+            LogEntry {
+                started_at: Some(format!("{day} 09:00")),
+                ended_at: Some(format!("{day} 10:00")),
+                minutes: None,
+                ..log(0)
+            },
+        )
+        .unwrap();
+    assert_eq!(naive.started_at, Some(format!("{day}T09:00:00+05:30")));
+    let explicit = store
+        .log(
+            &Actor::Operator,
+            LogEntry {
+                started_at: Some(format!("{day}T09:00:00-05:00")),
+                ended_at: Some(format!("{day}T10:00:00-05:00")),
+                minutes: None,
+                ..log(0)
+            },
+        )
+        .unwrap();
+    assert_eq!(explicit.started_at, Some(format!("{day}T09:00:00-05:00")));
+    // A timer records the zone's offset.
+    let started = store
+        .start(
+            &agent(),
+            StartTimer {
+                project: "acme".into(),
+                description: "timer".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        started.started_at.as_deref().unwrap().ends_with("+05:30"),
+        "{started:?}"
+    );
+
+    // Changing the zone leaves recorded entries as they were.
+    let state = set_zone(&store, Some("America/New_York"));
+    assert!(["-05:00", "-04:00"].contains(&state.utc_offset.as_str()));
+    assert_eq!(store.entry(&naive.id).unwrap().started_at, naive.started_at);
+
+    // Cleared, the host's zone again.
+    let state = set_zone(&store, None);
+    assert_eq!(state.timezone_source, "host");
+    assert_eq!(store.zone().unwrap(), Zone::Host);
+}
+
+#[test]
+fn only_the_operator_sets_a_valid_time_zone() {
+    let (_dir, store) = setup();
+    let refused = store.set_timezone(
+        &Actor::Operator,
+        SetTimezone {
+            timezone: Some("Mars/Olympus".into()),
+        },
+    );
+    assert!(
+        matches!(refused, Err(StoreError::Invalid(_))),
+        "{refused:?}"
+    );
+    let agent = hora::ops::dispatch(
+        &store,
+        &agent(),
+        "timezone_set",
+        serde_json::json!({"timezone": "UTC"}),
+    );
+    assert!(
+        matches!(
+            agent,
+            Err(hora::ops::OpError::Store(StoreError::Forbidden(_)))
+        ),
+        "{agent:?}"
+    );
+    assert_eq!(store.zone().unwrap(), Zone::Host);
+}
+
+/// A write another node sent the owner is dated in the owner's zone, from
+/// when the call was made: half past midnight in Kolkata is the next day.
+#[test]
+fn a_forwarded_call_time_is_read_in_the_time_zone() {
+    let (_dir, store) = setup();
+    let called_ms = chrono::DateTime::parse_from_rfc3339("2026-11-30T19:00:00Z")
+        .unwrap()
+        .timestamp_millis();
+    let agent = agent();
+    let by = Writer {
+        called_ms: Some(called_ms),
+        node: Some("bazzite"),
+        ..Writer::from(&agent)
+    };
+    let utc = {
+        set_zone(&store, Some("UTC"));
+        store.log(by, log(30)).unwrap()
+    };
+    assert_eq!(utc.date, "2026-11-30");
+    set_zone(&store, Some("Asia/Kolkata"));
+    let kolkata = store.log(by, log(30)).unwrap();
+    assert_eq!(kolkata.date, "2026-12-01");
+    let started = store
+        .start(
+            by,
+            StartTimer {
+                project: "acme".into(),
+                description: "queued".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        started.started_at.as_deref(),
+        Some("2026-12-01T00:30:00+05:30")
+    );
 }

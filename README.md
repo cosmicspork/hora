@@ -31,6 +31,8 @@ To start hora on demand, install the units in `contrib/systemd/` into `~/.config
 
 Times keep the offset they were recorded in, so an entry worked in New York still reads 20:30 after you fly to Berlin. A recorded offset that differs from the browser's is shown next to the time.
 
+**Time zone.** hora decides local time in one IANA zone: what "today" is, how a time typed without an offset (`2026-11-07 17:40`) is read, the offset a timer's start and stop and a log record, the default date ranges of lists, and the date of a log that gives none. Set it under **Projects › Time zone** (operator only; agents can't). It is kept in hora's database, so it travels with an export, a read copy or a move to another node. Unset, hora uses its host's zone. `time_overview` and `/api/state` give the effective zone as `timezone`, `utc_offset` and `today`, and `timezone_source` says whether it is your `setting` or the `host` fallback. Changing it changes nothing already recorded: each entry keeps its own offset and date.
+
 Overlapping entries, entries over 10 hours, and entries with no start time get warnings. Nothing is refused for them.
 
 ## For agents
@@ -62,7 +64,7 @@ What agents can and can't do:
 - To change or delete a confirmed entry, an agent **proposes** it (`hora propose`, with `--delete` for a deletion). A proposal needs a reason and is checked against the same rules as your own edit, but changes nothing until you accept it. An agent has at most one pending proposal per entry, and may withdraw it. If the entry changes before you decide, the proposal goes stale and can only be rejected. Proposals on drafts are refused: edit the draft instead.
 - Only you confirm entries, accept or reject proposals, and manage projects.
 - An agent may stop only a timer an agent started.
-- Times are RFC 3339 with an offset, or `YYYY-MM-DD HH:MM` in the server's local time. Give `minutes`, or a start and an end; minutes may be less than the span (breaks), never more.
+- Times are RFC 3339 with an offset, kept as given, or `YYYY-MM-DD HH:MM` in hora's time zone (`hora overview` shows it). Give `minutes`, or a start and an end; minutes may be less than the span (breaks), never more.
 - Cite evidence in refs: `workboard:<id>`, `jira:<KEY>`, `pr:<repo>#<n>`, `commit:<repo>@<sha>`, `kritee:<id>`, `tracon:<id>`, `issue:<...>`, or an http(s) URL.
 - An `--import-key` makes logging idempotent: a second entry with the same key is refused as a duplicate, so a backfill can be re-run.
 
@@ -78,7 +80,7 @@ Every action is one operation in `src/ops.rs`. The HTTP API, the CLI, the web UI
 | `time_projects`, `time_list`, `time_show`, `time_history`, `time_status`, `time_summary`, `time_proposals` | yes (read) | `POST /api/ops/<op>` |
 | `time_export` | yes (read) | `POST /api/ops/time_export`, and `GET /api/export?format=&from=&to=&project=` as a download |
 | `time_log`, `time_edit`, `time_delete`, `time_start`, `time_stop`, `time_propose`, `time_withdraw` | yes (write) | `POST /api/ops/<op>` |
-| `time_confirm`, `proposal_accept`, `proposal_reject`, `project_create`, `project_update` | no: operator only | `POST /api/ops/<op>`; refused on the agent API |
+| `time_confirm`, `proposal_accept`, `proposal_reject`, `project_create`, `project_update`, `timezone_set` | no: operator only | `POST /api/ops/<op>`; refused on the agent API |
 
 Each `POST /api/ops/<op>` is also `POST /api/agent/ops/<op>` on the agent API. `GET /api/ops` and `GET /api/agent/ops` list the operations, as `tools/list` lists the tools. `tests/parity.rs` fails if a route is added outside the route table in `src/http.rs`, if a route's operation is not a tool, if an operation is not a tool without a stated reason, or if the page or the CLI calls something that doesn't exist.
 
@@ -96,7 +98,7 @@ tracon plugin add cosmicspork/hora
 
 The node starts `hora serve --socket <path> --data <dir>` for each channel, serves hora's page itself in its **Plugins** section, and forwards the page's requests to hora, each with a context the node signs for you. hora serves its operator API only to requests carrying a valid one, in place of the Origin check the standalone server makes.
 
-Agents get hora's operations as MCP tools, named `hora__<op>` on the node: every operation in the table above except the operator-only ones (`time_confirm`, `proposal_accept`, `proposal_reject`, `project_create`, `project_update`), which stay in hora's page because they are your decisions about agents' work. The node signs who made each call, and hora records the harness it names as the author (`agent:<harness id>`, such as `agent:external` for a harness you run yourself through the node's external door), not a name the agent picked. The Tracon session the node names is recorded beside it, in its own `session` field, on every write through the plugin: the entry an agent logs or starts, each revision (edits, timers, deletions, confirmations), and each proposal and its decision. The read tools (`time_show`, `time_list`, `time_history`, `time_proposals`) return it so an agent can cite the session behind a change, and the page shows it in an entry's history. A revision that applied an accepted proposal also gives the proposing session as `proposed_session`. Writes through the standalone server, the agent API or `agent_listen` record no session. The same rules apply: an agent's entry is a draft until you confirm it, and a change to a confirmed entry is a proposal. Since hora is where you review an agent's time, the node's `[[plugin]]` entry can allow the tools without asking:
+Agents get hora's operations as MCP tools, named `hora__<op>` on the node: every operation in the table above except the operator-only ones (`time_confirm`, `proposal_accept`, `proposal_reject`, `project_create`, `project_update`, `timezone_set`), which stay in hora's page because they are your decisions about agents' work or how it is billed. The node signs who made each call, and hora records the harness it names as the author (`agent:<harness id>`, such as `agent:external` for a harness you run yourself through the node's external door), not a name the agent picked. The Tracon session the node names is recorded beside it, in its own `session` field, on every write through the plugin: the entry an agent logs or starts, each revision (edits, timers, deletions, confirmations), and each proposal and its decision. The read tools (`time_show`, `time_list`, `time_history`, `time_proposals`) return it so an agent can cite the session behind a change, and the page shows it in an entry's history. A revision that applied an accepted proposal also gives the proposing session as `proposed_session`. Writes through the standalone server, the agent API or `agent_listen` record no session. The same rules apply: an agent's entry is a draft until you confirm it, and a change to a confirmed entry is a proposal. Since hora is where you review an agent's time, the node's `[[plugin]]` entry can allow the tools without asking:
 
 ```toml
 [[plugin]]
@@ -120,7 +122,7 @@ Pointing `data_dir` at the standalone database keeps your entries in place. On a
 
 `agent_listen` is open only while the node runs hora. The node starts a plugin when it is first needed (its page is opened or a tool is called) and stops it after the `[[plugin]]` entry's `idle_timeout_secs` without use (900 by default), so a CLI call can find nothing listening, after a node restart say. Raise `idle_timeout_secs` to keep hora up once started, or have agents use the tools.
 
-Dates and naive times are read in the host's local time zone, as standalone.
+Dates and naive times are read in hora's [time zone](#using-it) setting, or the host's zone when it is unset. The node starts hora with an empty environment, so `TZ` can't be passed: on a host in UTC, set the zone in hora's page.
 
 ### Replicated data
 
@@ -149,22 +151,24 @@ The read copy is the database alone, and a node that takes the data from another
 
 To move hora's data off a node that kept its standalone database through `data_dir`, as in [As a Tracon plugin](#as-a-tracon-plugin):
 
-1. Update hora on every node of the channel to a release with replicated data. Each node needs Tracon 0.69 or later.
+1. Update hora on every node of the channel to a release with replicated data and the time zone setting, at the same time: a node whose hora reads an older data schema serves no read copy of a newer one. Each node needs Tracon 0.69 or later.
 2. Name the node with the database the owner first. Its export follows `data_dir`, so the other nodes get your entries as their read copy.
-3. Move the data to the node that should own it. Its data directory becomes the snapshot; leave `data_dir` unset there.
-4. On the old owner, remove `data_dir` from `plugin.toml` (or the file). As a read copy it ignores the file, but were it named owner again without a move, `data_dir` would bring back the old database. The standalone database stays where it was as a backup; nothing reads it any more.
+3. **Set the time zone before moving the data to a UTC host** (Projects › Time zone, on the current owner). Unset, the new owner would fall back to its own zone, and on a host in UTC it would record UTC offsets and change days at UTC midnight.
+4. Move the data to the node that should own it. Its data directory becomes the snapshot; leave `data_dir` unset there.
+5. On the old owner, remove `data_dir` from `plugin.toml` (or the file). As a read copy it ignores the file, but were it named owner again without a move, `data_dir` would bring back the old database. The standalone database stays where it was as a backup; nothing reads it any more.
 
-A read copy serves no `agent_listen`, so the hora CLI works only against the owner. Times are recorded in the owner's local time zone, from its own clock: dates, naive times and timer offsets follow the zone of the host the owner runs on.
+A read copy serves no `agent_listen`, so the hora CLI works only against the owner. Times are recorded from the owner's clock, in hora's time zone setting: a read copy answers with the copy's setting, and setting it there is refused like any write.
 
 ## Data
 
-The database is the source of truth; exports are copies. Other tools (an invoicing app) may read it while hora runs; they should not write it. Its schema, `PRAGMA user_version` 2 (a version 1 database is upgraded in place when hora starts). The `session` and `node` columns are nullable additions hora makes on open when they are missing, without moving `user_version` or rewriting rows, so an older hora still opens the database and leaves them null. `user_version` is the data schema an export prints and the manifest's `data_schema`:
+The database is the source of truth; exports are copies. Other tools (an invoicing app) may read it while hora runs; they should not write it. Its schema, `PRAGMA user_version` 3 (an older database is upgraded in place when hora starts; schema 3 added `setting`, so a hora release that knows only schema 2 refuses the database afterwards, and going back means restoring a backup). The `session` and `node` columns are nullable additions hora makes on open when they are missing, without moving `user_version` or rewriting rows, so an older hora still opens the database and leaves them null. `user_version` is the data schema an export prints and the manifest's `data_schema`:
 
 | Table | Columns |
 |---|---|
 | `project` | `id`, `slug` (unique, stable), `name`, `client`, `billable_default`, `archived`, `version`, `created_at`, `updated_at` |
 | `entry` | `id` (UUID v7, stable), `project_id`, `date` (local `YYYY-MM-DD`), `started_at` and `ended_at` (RFC 3339 with the recorded offset, or null), `start_ms` and `end_ms` (epoch ms), `minutes` (null while a timer runs), `description`, `billable`, `state` (`draft` or `confirmed`), `author`, `session` (the Tracon session that created it, or null), `node` (the Tracon node that session ran on, for a write another node sent the owner, or null), `refs_json`, `import_key`, `deleted_at` (deleted entries are kept), `version`, `created_at`, `updated_at` |
 | `revision` | `id`, `entry_id`, `version`, `actor`, `via` (`ui` or `agent`), `action` (`create`, `update`, `confirm`, `delete`, `start`, `stop`), `changes_json` (`{field: [before, after]}`), `reason`, `at`, `proposal_id` and `proposed_by` (set when the change was an accepted proposal; `actor` is then who accepted it), `session` (the Tracon session that made the change, or null), `node` (as on `entry`) |
+| `setting` | `key`, `value`, `updated_by`, `updated_at`: the operator's settings. `timezone` holds the IANA zone; no row means the host's zone. |
 | `proposal` | `id`, `entry_id`, `entry_version` (the version it was made against), `action` (`update` or `delete`), `input_json` (the edit to apply), `changes_json` (`{field: [before, after]}`), `reason`, `author`, `session`, `node`, `state` (`pending`, `accepted`, `rejected`, `withdrawn`), `note`, `decided_by`, `decided_session`, `decided_node`, `created_at`, `decided_at` |
 
 Billable time is `state = 'confirmed' AND billable = 1 AND deleted_at IS NULL AND minutes IS NOT NULL`. hora keeps no rates, invoices or billed flags; an invoicing tool keys its own records on entry IDs.
@@ -189,7 +193,7 @@ bun run --cwd spa check
 bun test --cwd spa
 ```
 
-`bun run --cwd spa dev` serves the UI with hot reload and proxies `/api` to a hora on port 4530. Operations live in `src/ops.rs`, every rule about who may change what in `src/store.rs`, and where the caller is decided in `actor_for` in `src/http.rs` (HTTP) and `Caller::actor` in `src/contract.rs` (plugin tool calls). Plugin mode is in `src/plugin.rs` and the signed-context check in `src/contract.rs`; `tests/plugin.rs` runs the built binary as a node would, and `tests/package.rs` runs the release archive's layout behind a stand-in for the node's proxy. `tests/replica.rs` covers replicated data: an export served `--read-only`, every write refused there, and writes another node sent the owner. The SPA uses only relative URLs, since the node serves it under a path prefix.
+`bun run --cwd spa dev` serves the UI with hot reload and proxies `/api` to a hora on port 4530. Operations live in `src/ops.rs`, every rule about who may change what in `src/store.rs`, and where the caller is decided in `actor_for` in `src/http.rs` (HTTP) and `Caller::actor` in `src/contract.rs` (plugin tool calls). Plugin mode is in `src/plugin.rs` and the signed-context check in `src/contract.rs`; `tests/plugin.rs` runs the built binary as a node would, and `tests/package.rs` runs the release archive's layout behind a stand-in for the node's proxy. `tests/replica.rs` covers replicated data: an export served `--read-only`, every write refused there, and writes another node sent the owner. `tests/timezone.rs` runs hora as on a host in UTC with a zone set. Every local-time decision goes through `time::Zone`; nothing else reads chrono's `Local`. The SPA uses only relative URLs, since the node serves it under a path prefix.
 
 Releases are cut by release-please from conventional-commit PR titles. Merging its release PR tags `v<version>`, and `release.yml` attaches `hora-<version>-<target>.tar.gz` (the manifest, `bin/hora` and `ui/`) for each target with `checksums.txt`.
 

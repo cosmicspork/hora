@@ -112,7 +112,10 @@ async fn an_export_made_while_serving_reads_the_same_served_read_only() {
         "{}",
         exported.stdout
     );
-    assert_eq!(exported.stdout.lines().last(), Some("{\"schema\":2}"));
+    assert_eq!(
+        exported.stdout.lines().last(),
+        Some(format!("{{\"schema\":{DATA_SCHEMA}}}").as_str())
+    );
     // One file, in rollback journal mode (header bytes 18 and 19 are 1), so a
     // read-only open needs no -wal or -shm beside it.
     assert_eq!(names(&copy), ["hora.sqlite3"]);
@@ -327,7 +330,7 @@ async fn a_write_another_node_sent_takes_its_call_time_and_records_the_node() {
     let now = Local::now();
     let ms = |at: chrono::DateTime<Local>| at.timestamp_millis();
     let at = |at: chrono::DateTime<Local>| {
-        hora::time::format(&hora::time::from_ms(at.timestamp_millis()).unwrap())
+        hora::time::format(&hora::time::Zone::Host.at_ms(at.timestamp_millis()).unwrap())
     };
 
     // A timer started and stopped while the owner was away: the calls' times,
@@ -376,7 +379,8 @@ async fn a_write_another_node_sent_takes_its_call_time_and_records_the_node() {
         .await;
     assert_eq!(
         logged["date"],
-        hora::time::from_ms(ms(called))
+        hora::time::Zone::Host
+            .at_ms(ms(called))
             .unwrap()
             .date_naive()
             .to_string()

@@ -133,6 +133,7 @@ tr.archived { opacity: 0.55; }
   padding: 14px;
 }
 .add-project h3, .add-project p { flex-basis: 100%; margin: 0; }
+.add-project.timezone { margin-top: 16px; }
 
 .backdrop {
   position: fixed;
