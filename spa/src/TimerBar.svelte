@@ -55,10 +55,10 @@
     <button class="btn p" onclick={() => act(() => api.stop())} disabled={busy}>Stop</button>
   {:else if active.length}
     <form class="timer-start" onsubmit={(e) => { e.preventDefault(); act(() => api.start({ project, description })); }}>
-      <select bind:value={project} aria-label="Project">
+      <select class="select" bind:value={project} aria-label="Project">
         {#each active as p (p.slug)}<option value={p.slug}>{p.name}</option>{/each}
       </select>
-      <input bind:value={description} placeholder="What are you working on?" required aria-label="Description" />
+      <input class="input" bind:value={description} placeholder="What are you working on?" required aria-label="Description" />
       <button class="btn p" disabled={busy}>Start</button>
     </form>
   {:else}

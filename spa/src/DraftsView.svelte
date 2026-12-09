@@ -2,9 +2,9 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { api, ApiError, type Entry, type Project, type Proposal } from './lib/api';
   import { dayLabel, formatMinutes } from './lib/time';
-  import EntryRow from './EntryRow.svelte';
+  import DraftRow from './DraftRow.svelte';
   import ProposalCard from './ProposalCard.svelte';
-  import { Banner, Empty } from '@tracon/ui/svelte';
+  import { Banner, Empty, SectionHeader } from '@tracon/ui/svelte';
 
   let { today, projects, version, onopen, onchange }: {
     today: string;
@@ -46,12 +46,11 @@
     if (checked) for (const d of confirmable) selected.add(d.id);
   }
 
-  async function confirmSelected() {
+  async function act(job: () => Promise<unknown>) {
     error = '';
     busy = true;
     try {
-      await api.confirm(drafts.filter((d) => selected.has(d.id)).map((d) => ({ id: d.id, version: d.version })));
-      selected.clear();
+      await job();
       onchange();
     } catch (e) {
       error = e instanceof ApiError ? e.message : String(e);
@@ -59,15 +58,24 @@
       busy = false;
     }
   }
+
+  function confirm(list: Entry[]) {
+    return act(async () => {
+      await api.confirm(list.map((d) => ({ id: d.id, version: d.version })));
+      for (const d of list) selected.delete(d.id);
+    });
+  }
+
+  const confirmSelected = () => confirm(drafts.filter((d) => selected.has(d.id)));
 </script>
 
-<div class="toolbar">
+<div class="phead">
   <h2>Drafts</h2>
   <span class="note">Entries agents proposed. Check them against their refs, edit what's off, then confirm.</span>
-  <span class="spacer"></span>
+  <span class="grow"></span>
   {#if confirmable.length}
     <label class="check">
-      <input type="checkbox" checked={selected.size > 0 && selected.size === confirmable.length} onchange={(e) => toggleAll(e.currentTarget.checked)} />
+      <input class="ck" type="checkbox" checked={selected.size > 0 && selected.size === confirmable.length} onchange={(e) => toggleAll(e.currentTarget.checked)} />
       All
     </label>
     <button class="btn p" disabled={!selected.size || busy} onclick={confirmSelected}>
@@ -78,26 +86,31 @@
 {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
 {#if proposals.length}
   <section class="proposals">
-    <h3>Proposed changes <span class="note">to confirmed entries. Accepting applies the change as your edit.</span></h3>
-    {#each proposals as proposal (proposal.id)}
-      <ProposalCard {proposal} {onopen} {onchange} />
-    {/each}
+    <SectionHeader variant="pill" detail={proposals.length} hint="to confirmed entries · accepting applies the change as your edit">proposed changes</SectionHeader>
+    <ul class="entries">
+      {#each proposals as proposal (proposal.id)}
+        <ProposalCard {proposal} {onopen} {onchange} />
+      {/each}
+    </ul>
   </section>
 {/if}
 {#if loaded && !drafts.length}<Empty>No drafts waiting.</Empty>{/if}
 
 {#each dates as day (day)}
+  {@const list = drafts.filter((d) => d.date === day)}
   <section class="day">
-    <header><h3>{dayLabel(day)}</h3><span class="total">{day.slice(0, 4)}</span></header>
+    <SectionHeader variant="pill" tag="h3" detail={list.length} hint={day.slice(0, 4)}>{dayLabel(day)}</SectionHeader>
     <ul class="entries">
-      {#each drafts.filter((d) => d.date === day) as entry (entry.id)}
-        <EntryRow
+      {#each list as entry (entry.id)}
+        <DraftRow
           {entry}
           {showProject}
-          selectable={!entry.running}
+          {busy}
           selected={selected.has(entry.id)}
           onselect={(checked) => (checked ? selected.add(entry.id) : selected.delete(entry.id))}
           onopen={() => onopen(entry)}
+          onconfirm={() => confirm([entry])}
+          onreject={() => act(() => api.remove(entry.id, entry.version))}
         />
       {/each}
     </ul>
@@ -106,5 +119,4 @@
 
 <style>
   .proposals { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-  .proposals h3 .note { font-weight: 400; }
 </style>

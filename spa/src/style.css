@@ -1,6 +1,7 @@
 /* hora's own layout on Tracon's look. The tokens, the reset and the shared
-   primitives (.btn, .lnk, .banner, .empty, .note, .segmented, .tag) come from
-   @tracon/ui, imported first in main.ts; this file only places hora's screens
+   primitives (.btn, .lnk, .banner, .empty, .note, .segmented, .tag, the
+   controls .input/.select/.field/.ck/.pick, .phead/.toolbar, .card, the queue
+   row .qrow and its answer .slots) come from @tracon/ui, imported first in main.ts; this file only places hora's screens
    and styles what is hora's alone. Colour rules: amber (--wait) is a draft or
    proposal waiting on you, red (--crit) refusal and failure, green (--ok) the
    running timer, and state is a 3px bar plus a wash, never an outline. */
@@ -11,18 +12,10 @@ h3 { font: 600 13.5px/1.3 var(--sans); margin: 0; }
 .draft-text { color: var(--wait); }
 .ref, code, .mono { font-family: var(--mono); }
 
-input, select, textarea {
-  border: 0;
-  background: var(--s2);
-  color: var(--ink);
-  border-radius: 4px;
-  padding: 6px 8px;
-}
-input[type='checkbox'] { accent-color: var(--acc); }
-label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); }
-label > input, label > select, label > textarea { font-size: 14px; }
-label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--ink); font-size: 13.5px; }
-.hint { font-size: 12px; }
+/* A checkbox and its words, on one line. */
+.check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 13.5px; }
+/* A control inside a .pick takes the pick's fill. */
+.pick .input { background-color: transparent; padding-left: 0; }
 
 /* The page owns the frame Tracon puts it in: its own padding, no margin. */
 main {
@@ -34,8 +27,9 @@ main {
   flex-direction: column;
   gap: 12px;
 }
+/* Framed, the full width of the frame, as Tracon's own lists. Standalone keeps the column. */
+main.framed { max-width: none; margin: 0; }
 
-.views { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .waiting { font: 12.5px var(--mono); color: var(--wait); text-decoration: none; }
 .waiting:hover { text-decoration: underline; }
 
@@ -55,12 +49,14 @@ main {
 }
 .timer > .note { grid-column: 1 / -1; }
 .timer-start { grid-column: 1 / -1; display: flex; gap: 8px; }
-.timer-start input { flex: 1; min-width: 8rem; }
+.timer-start .input { flex: 1; min-width: 8rem; }
+.timer .input, .timer .select { background-color: var(--s2); }
 .timer-what {
   border: 0;
   background: transparent;
   color: inherit;
   padding: 4px 0;
+  font: inherit;
   text-align: left;
   cursor: pointer;
   display: flex;
@@ -75,21 +71,21 @@ main {
 .pulse { align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 2s infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 
-.toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.toolbar .lnk { font-size: 14px; }
-.toolbar.wrap label { flex-direction: row; align-items: center; gap: 6px; }
+.phead .lnk { font-size: 14px; }
+.toolbar .segmented { flex: none; }
 .totals { display: flex; gap: 14px; font: 12.5px var(--mono); color: var(--ink2); }
 
 /* A day: its heading, then its entries as rows. Surfaces step up, no borders. */
 .day { display: flex; flex-direction: column; gap: 4px; }
-.day > header { display: flex; align-items: baseline; gap: 10px; padding: 6px 0 2px; min-height: 30px; }
-.day.today h3 { color: var(--acc); }
-.day .total { font: 12.5px var(--mono); color: var(--dim); }
-.day + .day { margin-top: 4px; }
+.day { gap: 6px; }
+.day + .day { margin-top: 8px; }
+/* Today's pill is the one marked now. */
+.tr-sec.now .tr-pill { background: var(--acc); color: var(--acc-ink); }
+.tr-sec .tr-acts .lnk { font-size: 12.5px; }
 .entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 
 .entry { display: flex; align-items: center; gap: 10px; }
-.entry > input[type='checkbox'] { flex: none; margin: 0; }
+
 .entry > .tr-line { flex: 1; }
 /* Room for the tone's 3px bar and the 14px after it. */
 .entry .tr-line .tr-row { padding: 0 14px 0 17px; overflow: hidden; }
@@ -121,17 +117,15 @@ thead th { font: 500 12px var(--sans); color: var(--dim); }
 tbody tr:last-child td { border-bottom: 0; }
 tfoot th { border-top: 1px solid var(--rule); border-bottom: 0; }
 .num { text-align: right; font-family: var(--mono); font-size: 12.5px; }
-.projects input:not([type='checkbox']) { width: 100%; }
+.projects .input { width: 100%; }
 tr.archived { opacity: 0.55; }
 .add-project {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-end;
-  background: var(--s1);
-  border-radius: 4px;
-  padding: 14px;
 }
+.add-project .field { flex: 1 1 10rem; }
 .add-project h3, .add-project p { flex-basis: 100%; margin: 0; }
 .add-project.timezone { margin-top: 16px; }
 
@@ -161,6 +155,8 @@ tr.archived { opacity: 0.55; }
 code.session { font-size: 11.5px; color: var(--dim); user-select: all; overflow-wrap: anywhere; }
 .dialog form { display: flex; flex-direction: column; gap: 12px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; align-items: end; }
+.dialog .field .input { width: 100%; }
+.dialog .check { padding-bottom: 7px; }
 .warnings { margin: 0; padding-left: 18px; }
 .actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .history { border-top: 1px solid var(--rule); padding-top: 12px; }
@@ -170,6 +166,11 @@ code.session { font-size: 11.5px; color: var(--dim); user-select: all; overflow-
 
 @media (max-width: 700px) {
   main { padding: 12px 16px calc(32px + var(--tracon-inset-bottom, 0px)); }
+  /* Six columns in a phone's width: tighter cells, and the summary's period may wrap. */
+  th, td { padding: 8px 6px; }
+  th:first-child, td:first-child { padding-left: 10px; }
+  .summary { table-layout: fixed; }
+  .summary td, .summary th { overflow-wrap: anywhere; }
   .entry .cols { grid-template-columns: 1fr auto; }
   .entry .what { grid-column: 1 / -1; order: 3; }
   .entry .flags { order: 4; }

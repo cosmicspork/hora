@@ -154,7 +154,7 @@
 <svelte:window {onkeydown} />
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={entry ? 'Edit entry' : 'Add entry'}>
+  <div class="dialog on-s1" role="dialog" aria-modal="true" aria-label={entry ? 'Edit entry' : 'Add entry'}>
     <header>
       <h2>{entry ? (running ? 'Running timer' : 'Edit entry') : 'Add time'}</h2>
       {#if entry}
@@ -165,24 +165,25 @@
 
     <form onsubmit={(e) => { e.preventDefault(); save(); }}>
       <div class="grid">
-        <label>Project
-          <select value={project} onchange={(e) => chooseProject(e.currentTarget.value)}>
+        <label class="field"><span>Project</span>
+          <select class="select" value={project} onchange={(e) => chooseProject(e.currentTarget.value)}>
             {#each active as p (p.slug)}<option value={p.slug}>{p.name}</option>{/each}
           </select>
         </label>
-        <label>Date <input type="date" bind:value={date} required /></label>
-        <label>Start <input type="time" bind:value={start} /></label>
+        <label class="field"><span>Date</span><input class="input mono" type="date" bind:value={date} required /></label>
+        <label class="field"><span>Start</span><input class="input mono" type="time" bind:value={start} /></label>
         {#if !running}
-          <label>End <input type="time" bind:value={end} /></label>
-          <label>Duration
-            <input bind:value={duration} placeholder={span ? formatMinutes(span) : '1h30m'} />
+          <label class="field"><span>End</span><input class="input mono" type="time" bind:value={end} /></label>
+          <label class="field"><span>Duration</span>
+            <input class="input mono" bind:value={duration} placeholder={span ? formatMinutes(span) : '1h30m'} />
           </label>
         {/if}
-        <label class="check"><input type="checkbox" bind:checked={billable} /> Billable</label>
+        <label class="check"><input class="ck" type="checkbox" bind:checked={billable} /> Billable</label>
       </div>
-      <label>Description <textarea bind:value={description} rows="3" required></textarea></label>
-      <label>Refs <span class="hint">workboard:&lt;id&gt;, pr:repo#12, commit:repo@sha, jira:KEY, or a URL; one per line</span>
-        <textarea bind:value={refs} rows="2" class="mono"></textarea>
+      <label class="field"><span>Description</span><textarea class="input" bind:value={description} rows="3" required></textarea></label>
+      <label class="field"><span>Refs</span>
+        <textarea bind:value={refs} rows="2" class="input mono"></textarea>
+        <small>workboard:&lt;id&gt;, pr:repo#12, commit:repo@sha, jira:KEY, or a URL; one per line</small>
       </label>
 
       {#if entry?.pending_proposals}

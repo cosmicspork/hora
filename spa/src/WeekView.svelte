@@ -3,7 +3,7 @@
   import { api, ApiError, type Entry, type Project } from './lib/api';
   import { addDays, dayLabel, elapsedMinutes, formatMinutes, weekDays, weekStart } from './lib/time';
   import EntryRow from './EntryRow.svelte';
-  import { Banner } from '@tracon/ui/svelte';
+  import { Banner, SectionHeader } from '@tracon/ui/svelte';
 
   let { today, projects, version, onadd, onopen }: {
     today: string;
@@ -41,12 +41,12 @@
   const totals = $derived(minutesOf(entries));
 </script>
 
-<div class="toolbar">
+<div class="phead">
   <button class="lnk" onclick={() => (start = addDays(start, -7))} aria-label="Previous week">←</button>
   <button class="lnk" onclick={() => (start = weekStart(today))} disabled={start === weekStart(today)}>This week</button>
   <button class="lnk" onclick={() => (start = addDays(start, 7))} aria-label="Next week">→</button>
   <h2>{dayLabel(days[0])} to {dayLabel(days[6])}</h2>
-  <span class="spacer"></span>
+  <span class="grow"></span>
   <span class="totals">
     <span title="Confirmed billable">{formatMinutes(totals.billable)} billable</span>
     {#if totals.other}<span title="Confirmed non-billable">{formatMinutes(totals.other)} other</span>{/if}
@@ -58,13 +58,13 @@
 {#each days as day (day)}
   {@const list = entries.filter((e) => e.date === day)}
   <section class="day" class:today={day === today}>
-    <header>
-      <h3>{dayLabel(day)}</h3>
-      {#if day === today}<span class="tag">today</span>{/if}
-      {#if list.length}<span class="total">{formatMinutes(minutesOf(list).all)}</span>{/if}
-      <span class="spacer"></span>
-      {#if day <= today}<button class="lnk" onclick={() => onadd(day)} aria-label="Add time on {dayLabel(day)}">+ Add</button>{/if}
-    </header>
+    <!-- Today is the one marked now, as Tracon marks the step in hand. -->
+    <SectionHeader variant="pill" tag="h3" class={day === today ? 'now' : ''} detail={list.length ? formatMinutes(minutesOf(list).all) : ''} hint={day === today ? 'today' : ''}>
+      {dayLabel(day)}
+      {#snippet aside()}
+        {#if day <= today}<button class="lnk" onclick={() => onadd(day)} aria-label="Add time on {dayLabel(day)}">+ Add</button>{/if}
+      {/snippet}
+    </SectionHeader>
     {#if list.length}
       <ul class="entries">
         {#each list as entry (entry.id)}
