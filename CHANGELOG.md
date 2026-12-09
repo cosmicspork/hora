@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/cosmicspork/hora/compare/v0.8.0...v0.9.0) (2026-12-09)
+
+
+### Features
+
+* **spa:** use @tracon/ui's controls, page head, pill headers and queue rows ([#29](https://github.com/cosmicspork/hora/issues/29)) ([a60590c](https://github.com/cosmicspork/hora/commit/a60590c2ab58fd9ab642190e1793f7b1c3e7046b))
+
 ## [0.8.0](https://github.com/cosmicspork/hora/compare/v0.7.0...v0.8.0) (2026-12-05)
 
 
