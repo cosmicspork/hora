@@ -7,6 +7,7 @@
   import ProjectsView from './ProjectsView.svelte';
   import TimezoneSetting from './TimezoneSetting.svelte';
   import EntryEditor from './EntryEditor.svelte';
+  import { framed } from '@tracon/ui';
   import { Banner, Empty, Segmented } from '@tracon/ui/svelte';
 
   type View = 'week' | 'drafts' | 'summary' | 'projects';
@@ -67,7 +68,8 @@
   });
 </script>
 
-<main>
+<!-- Framed, the page takes the frame's full width as Tracon's own lists do. -->
+<main class:framed>
   {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
   {#if app?.read_only}
     <Banner tone="info" role="status">A read copy: another Tracon node owns hora's data, and changes are made in hora's page there.</Banner>
@@ -75,7 +77,7 @@
   {#if app}
     <TimerBar running={app.running} projects={app.projects} onchange={changed} onopen={(entry) => (editing = { entry, date: entry.date })} />
   {/if}
-  <nav class="views">
+  <nav class="phead views">
     <Segmented {options} value={view} label="View" onchange={(v) => (location.hash = v)} />
     {#if waiting}
       <a class="waiting" href="#drafts" title="{app?.drafts} drafts, {app?.proposals} proposed changes">{waiting} waiting on you</a>

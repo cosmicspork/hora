@@ -23,7 +23,7 @@
   }
 </script>
 
-<form class="add-project timezone" onsubmit={(e) => { e.preventDefault(); save(name); }}>
+<form class="add-project card timezone" onsubmit={(e) => { e.preventDefault(); save(name); }}>
   <h3>Time zone</h3>
   {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
   <p class="note">
@@ -34,7 +34,7 @@
     {/if}
     It decides today, times typed without an offset, and the offset timers record. Entries keep the offsets they were recorded with.
   </p>
-  <label>Zone <input bind:value={name} list="hora-zones" required placeholder={browser || 'Asia/Kolkata'} /></label>
+  <label class="field"><span>Zone</span><input class="input" bind:value={name} list="hora-zones" required placeholder={browser || 'Asia/Kolkata'} /></label>
   <datalist id="hora-zones">
     {#each zones as zone (zone)}<option value={zone}></option>{/each}
   </datalist>

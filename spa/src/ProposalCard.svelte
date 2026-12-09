@@ -2,7 +2,7 @@
   import { api, ApiError, type Entry, type Proposal } from './lib/api';
   import { show, who } from './lib/format';
   import { clock, dayLabel, formatMinutes } from './lib/time';
-  import { Banner, Row } from '@tracon/ui/svelte';
+  import { Banner } from '@tracon/ui/svelte';
 
   let { proposal, onopen, onchange }: {
     proposal: Proposal;
@@ -32,20 +32,21 @@
   }
 </script>
 
-<!-- Waiting on you: an amber bar and wash, as every proposal in Tracon. A
-     stale one can only be rejected, so it drops to the quiet treatment. -->
-<article class="proposal {proposal.stale ? 'tone-dim' : 'tone-wait'}">
+<!-- Waiting on you: Tracon's queue row with an amber bar and wash, as every
+     proposal there. A stale one can only be rejected, so it drops to the quiet
+     treatment. The answers sit in the fixed slots: open, reject, accept. -->
+<li class="qrow gutter on-s1 proposal {proposal.stale ? 'tone-dim' : 'tone-wait'}">
+  <span class="age">{entry.started_at ? clock(entry.started_at) : '–'}</span>
+  <span class="gi" aria-hidden="true">{deleting ? '✕' : '±'}</span>
   <div class="body">
-    <header>
-      <Row onclick={() => onopen(entry)} title="Open the entry">
-        <span class="what">
-          <strong>{dayLabel(entry.date)}</strong>
-          {#if entry.started_at}<span class="mono-text">{clock(entry.started_at)}{entry.ended_at ? `–${clock(entry.ended_at)}` : ''}</span>{/if}
-          · {entry.minutes ? formatMinutes(entry.minutes) : 'running'} · {entry.description}
-        </span>
-      </Row>
-      <span class="badge draft" title="Proposed by {proposal.author}{proposal.session ? ` in Tracon session ${proposal.session}` : ''}{proposal.node ? ` on ${proposal.node}` : ''}">{deleting ? 'delete' : 'change'} · {who(proposal.author)}</span>
-    </header>
+    <button class="ti what" type="button" onclick={() => onopen(entry)} title="Open the entry">
+      <em>{deleting ? 'delete' : 'change'}</em>{entry.description}
+    </button>
+    <div class="qrow-meta">
+      <span>{dayLabel(entry.date)}</span>
+      <span>{entry.started_at && entry.ended_at ? `${clock(entry.started_at)}–${clock(entry.ended_at)} · ` : ''}{entry.minutes ? formatMinutes(entry.minutes) : 'running'}</span>
+      <span title="Proposed by {proposal.author}{proposal.session ? ` in Tracon session ${proposal.session}` : ''}{proposal.node ? ` on ${proposal.node}` : ''}">by {who(proposal.author)}</span>
+    </div>
 
     {#if deleting}
       <p class="delete-note">Delete this entry. It stays in history.</p>
@@ -65,31 +66,35 @@
       <Banner tone="dim">The entry changed after this was proposed, so it can only be rejected.</Banner>
     {/if}
     {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
-
-    <div class="decide">
-      <input bind:value={note} placeholder="Note for the agent (optional)" aria-label="Note" />
-      <button class="lnk d" disabled={busy} onclick={() => decide(false)}>Reject</button>
-      <button class="btn" disabled={busy || proposal.stale} onclick={() => decide(true)}>Accept</button>
+    <input class="input note-in" bind:value={note} placeholder="Note for the agent (optional)" aria-label="Note" />
+  </div>
+  <div class="side">
+    <div class="slots">
+      <span class="slot"><button class="lnk" type="button" onclick={() => onopen(entry)}>Open</button></span>
+      <span class="slot"><button class="lnk d" type="button" disabled={busy} onclick={() => decide(false)}>Reject</button></span>
+      <span class="slot"><button class="btn p" type="button" disabled={busy || proposal.stale} onclick={() => decide(true)}>Accept</button></span>
     </div>
   </div>
-</article>
+</li>
 
 <style>
-  /* The bar is the tone's inset shadow, 3px wide: the body starts after it. */
-  .proposal { border-radius: 4px; overflow: hidden; padding-left: 3px; }
-  .body { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 12px 0; min-width: 0; }
-  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  header :global(.tr-line) { flex: 1; min-width: 0; }
-  header :global(.tr-row) { background: transparent; padding: 8px 0 8px 14px; }
-  header :global(.tr-row:hover) { background: transparent; text-decoration: underline; }
-  .what { overflow-wrap: anywhere; }
-  .mono-text { font-family: var(--mono); font-size: 12.5px; color: var(--ink2); }
-  .changes, .reason, .delete-note, .decide { margin-left: 14px; }
-  .changes { font-size: 13px; background: transparent; width: calc(100% - 14px); }
-  .changes td, .changes th { padding: 4px 10px 4px 0; }
-  .reason { margin-top: 0; margin-bottom: 0; color: var(--ink2); font-style: italic; }
-  .delete-note { margin-top: 0; margin-bottom: 0; color: var(--crit); }
-  .decide { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
-  .decide input { flex: 1; min-width: 10rem; }
-  .proposal > .body > :global(.banner) { margin-left: 14px; }
+  .body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .body > .qrow-meta { margin-top: -5px; }
+  .what {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+  }
+  .what:hover { text-decoration: underline; }
+  .changes { font-size: 13px; background: transparent; width: auto; }
+  .changes td, .changes th { padding: 4px 16px 4px 0; border-color: var(--rule); }
+  .reason { margin: 0; color: var(--ink2); font-style: italic; }
+  .delete-note { margin: 0; color: var(--crit); }
+  .note-in { max-width: 28rem; }
+  .side { align-self: start; }
 </style>

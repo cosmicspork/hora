@@ -30,20 +30,22 @@
   });
 </script>
 
-<div class="toolbar wrap">
+<div class="phead">
   <h2>Summary</h2>
-  <label>From <input type="date" bind:value={from} /></label>
-  <label>To <input type="date" bind:value={to} /></label>
+  <span class="grow"></span>
+  <a class="lnk" href={exportUrl('csv', from, to, project || undefined)} download>CSV</a>
+  <a class="lnk" href={exportUrl('jsonl', from, to, project || undefined)} download>JSONL</a>
+</div>
+<div class="toolbar">
+  <label class="pick">From <input class="input mono" type="date" bind:value={from} /></label>
+  <label class="pick">To <input class="input mono" type="date" bind:value={to} /></label>
   <Segmented options={groupings} value={by} label="Group by" onchange={(g) => (by = g)} />
-  <label>Project
-    <select bind:value={project}>
+  <label class="pick">Project
+    <select class="select" bind:value={project}>
       <option value="">All</option>
       {#each projects as p (p.slug)}<option value={p.slug}>{p.name}</option>{/each}
     </select>
   </label>
-  <span class="spacer"></span>
-  <a class="lnk" href={exportUrl('csv', from, to, project || undefined)} download>CSV</a>
-  <a class="lnk" href={exportUrl('jsonl', from, to, project || undefined)} download>JSONL</a>
 </div>
 {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
 
