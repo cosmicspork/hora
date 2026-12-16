@@ -109,7 +109,6 @@ main.framed { max-width: none; margin: 0; }
 .flags { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
 .badge { font: 11.5px var(--sans); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
 .badge.draft { color: var(--wait); background: var(--wash-wait); }
-.badge.confirmed { color: var(--ok); background: var(--wash-ok); }
 
 table { width: 100%; border-collapse: collapse; background: var(--s1); border-radius: 4px; overflow: hidden; }
 th, td { padding: 8px 14px; text-align: left; border-bottom: 1px solid var(--rule); }
