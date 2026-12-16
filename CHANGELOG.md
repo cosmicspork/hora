@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.1](https://github.com/cosmicspork/hora/compare/v0.9.0...v0.9.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **spa:** cut captions that narrate the Drafts and Time zone screens ([#37](https://github.com/cosmicspork/hora/issues/37)) ([0fdea9b](https://github.com/cosmicspork/hora/commit/0fdea9b451ec9839ee817332b261fe791d6636f8))
+* **spa:** drop the green "confirmed" badge from the entry editor ([#36](https://github.com/cosmicspork/hora/issues/36)) ([28c02df](https://github.com/cosmicspork/hora/commit/28c02df9ffecb1e2fddf405622f5ad5fa63d815e))
+* **spa:** set hora's own words in sans; keep mono for times, durations and ids ([#35](https://github.com/cosmicspork/hora/issues/35)) ([df9aaf6](https://github.com/cosmicspork/hora/commit/df9aaf6a8fb117af2865227fe09a08aaedb68ed0))
+* **spa:** show entry history and proposed changes in plain terms, not raw fields ([#38](https://github.com/cosmicspork/hora/issues/38)) ([5343434](https://github.com/cosmicspork/hora/commit/53434340535813af80c5661b7074a37414adf599))
+
 ## [0.9.0](https://github.com/cosmicspork/hora/compare/v0.8.0...v0.9.0) (2026-12-09)
 
 
