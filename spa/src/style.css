@@ -30,7 +30,7 @@ main {
 /* Framed, the full width of the frame, as Tracon's own lists. Standalone keeps the column. */
 main.framed { max-width: none; margin: 0; }
 
-.waiting { font: 12.5px var(--mono); color: var(--wait); text-decoration: none; }
+.waiting { font: 12.5px var(--sans); color: var(--wait); text-decoration: none; }
 .waiting:hover { text-decoration: underline; }
 
 /* The timer: hora's own top element. A running timer is green. */
@@ -101,15 +101,14 @@ main.framed { max-width: none; margin: 0; }
 }
 .when, .minutes { font: 12.5px var(--mono); color: var(--ink2); }
 .minutes { color: var(--ink); }
-.when .none { color: var(--dim); }
+.when .none { color: var(--dim); font-family: var(--sans); }
 .offset { font-size: 11px; color: var(--dim); margin-left: 4px; }
 .what { overflow-wrap: anywhere; }
 .project { font-weight: 600; margin-right: 6px; }
 .ref { font-size: 11.5px; color: var(--dim); background: var(--s2); border-radius: 3px; padding: 0 5px; margin-left: 6px; }
 .flags { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
-.badge { font: 11.5px var(--mono); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+.badge { font: 11.5px var(--sans); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
 .badge.draft { color: var(--wait); background: var(--wash-wait); }
-.badge.confirmed { color: var(--ok); background: var(--wash-ok); }
 
 table { width: 100%; border-collapse: collapse; background: var(--s1); border-radius: 4px; overflow: hidden; }
 th, td { padding: 8px 14px; text-align: left; border-bottom: 1px solid var(--rule); }

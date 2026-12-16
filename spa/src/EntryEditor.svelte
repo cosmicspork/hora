@@ -158,7 +158,7 @@
     <header>
       <h2>{entry ? (running ? 'Running timer' : 'Edit entry') : 'Add time'}</h2>
       {#if entry}
-        <span class="badge {entry.state}">{entry.state}</span>
+        {#if entry.state === 'draft'}<span class="badge draft">draft</span>{/if}
         <span class="author">by {who(entry.author)}{#if entry.session} in session <code class="session" title="Tracon session">{entry.session}</code>{/if}{#if entry.node} on {entry.node}{/if}</span>
       {/if}
     </header>
