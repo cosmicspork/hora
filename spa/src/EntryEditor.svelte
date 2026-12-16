@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api, ApiError, type EditInput, type Entry, type Project, type Revision } from './lib/api';
   import { clock, formatMinutes, localStamp, offsetOf, parseDuration, spanMinutes } from './lib/time';
-  import { show } from './lib/format';
+  import { actionWord, fieldLabel, showField, who } from './lib/format';
   import { Banner } from '@tracon/ui/svelte';
 
   let {
@@ -159,7 +159,7 @@
       <h2>{entry ? (running ? 'Running timer' : 'Edit entry') : 'Add time'}</h2>
       {#if entry}
         {#if entry.state === 'draft'}<span class="badge draft">draft</span>{/if}
-        <span class="author">by {entry.author}{#if entry.session} in session <code class="session" title="Tracon session">{entry.session}</code>{/if}{#if entry.node} on {entry.node}{/if}</span>
+        <span class="author">by {who(entry.author)}{#if entry.session} in session <code class="session" title="Tracon session">{entry.session}</code>{/if}{#if entry.node} on {entry.node}{/if}</span>
       {/if}
     </header>
 
@@ -221,11 +221,11 @@
           <ol>
             {#each history as r (r.id)}
               <li>
-                <div><strong>{r.action}</strong> by {r.actor}{#if r.session} in session <code class="session" title="Tracon session">{r.session}</code>{/if}{#if r.node} on {r.node}{/if}{#if r.proposed_by}, proposed by {r.proposed_by}{#if r.proposed_session} in session <code class="session" title="Tracon session">{r.proposed_session}</code>{/if}{/if} <span class="note">via {r.via} · {new Date(r.at).toLocaleString()}</span></div>
-                {#if r.action !== 'create' && r.action !== 'start'}
+                <div><strong>{actionWord(r.action)}</strong> by {who(r.actor)}{#if r.session} in session <code class="session" title="Tracon session">{r.session}</code>{/if}{#if r.node} on {r.node}{/if}{#if r.proposed_by}, proposed by {who(r.proposed_by)}{#if r.proposed_session} in session <code class="session" title="Tracon session">{r.proposed_session}</code>{/if}{/if} <span class="note">· {new Date(r.at).toLocaleString()}</span></div>
+                {#if !['create', 'start', 'confirm', 'delete'].includes(r.action)}
                   <ul class="changes">
                     {#each Object.entries(r.changes) as [field, [before, after]] (field)}
-                      <li><code>{field}</code> {show(before)} → {show(after)}</li>
+                      <li>{fieldLabel(field)} {showField(field, before)} → {showField(field, after)}</li>
                     {/each}
                   </ul>
                 {/if}

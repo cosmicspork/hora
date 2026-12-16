@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, ApiError, type Entry, type Proposal } from './lib/api';
-  import { show, who } from './lib/format';
+  import { fieldLabel, showField, who } from './lib/format';
   import { clock, dayLabel, formatMinutes } from './lib/time';
   import { Banner } from '@tracon/ui/svelte';
 
@@ -55,7 +55,7 @@
         <thead><tr><th>Field</th><th>Now</th><th>Proposed</th></tr></thead>
         <tbody>
           {#each Object.entries(proposal.changes) as [field, [before, after]] (field)}
-            <tr><td><code>{field}</code></td><td>{show(before)}</td><td><strong>{show(after)}</strong></td></tr>
+            <tr><td>{fieldLabel(field)}</td><td>{showField(field, before)}</td><td><strong>{showField(field, after)}</strong></td></tr>
           {/each}
         </tbody>
       </table>
