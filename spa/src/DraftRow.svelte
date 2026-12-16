@@ -48,7 +48,7 @@
     <div class="qrow-meta">
       <span>{entry.started_at && entry.ended_at ? `${clock(entry.started_at)}–${clock(entry.ended_at)} · ` : ''}{formatMinutes(minutes)}{entry.running ? ' running' : ''}</span>
       {#if offset}<span title="Recorded at UTC{offset}">UTC{offset}</span>{/if}
-      <span title="by {entry.author}">draft · {who(entry.author)}</span>
+      <span title="by {entry.author}">by {who(entry.author)}</span>
       {#if !entry.billable}<span>non-billable</span>{/if}
       {#each entry.refs as ref (ref)}<span class="ref">{ref}</span>{/each}
       {#if entry.pending_proposals}<span class="draft-text" title="An agent proposed a change">proposal{entry.pending_proposals > 1 ? `s ${entry.pending_proposals}` : ''}</span>{/if}

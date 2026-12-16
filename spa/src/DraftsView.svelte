@@ -71,7 +71,6 @@
 
 <div class="phead">
   <h2>Drafts</h2>
-  <span class="note">Entries agents proposed. Check them against their refs, edit what's off, then confirm.</span>
   <span class="grow"></span>
   {#if confirmable.length}
     <label class="check">
@@ -86,7 +85,7 @@
 {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
 {#if proposals.length}
   <section class="proposals">
-    <SectionHeader variant="pill" detail={proposals.length} hint="to confirmed entries · accepting applies the change as your edit">proposed changes</SectionHeader>
+    <SectionHeader variant="pill" detail={proposals.length}>proposed changes</SectionHeader>
     <ul class="entries">
       {#each proposals as proposal (proposal.id)}
         <ProposalCard {proposal} {onopen} {onchange} />
@@ -99,7 +98,7 @@
 {#each dates as day (day)}
   {@const list = drafts.filter((d) => d.date === day)}
   <section class="day">
-    <SectionHeader variant="pill" tag="h3" detail={list.length} hint={day.slice(0, 4)}>{dayLabel(day)}</SectionHeader>
+    <SectionHeader variant="pill" tag="h3" detail={list.length} hint={day.slice(0, 4) !== today.slice(0, 4) ? day.slice(0, 4) : ''}>{dayLabel(day)}</SectionHeader>
     <ul class="entries">
       {#each list as entry (entry.id)}
         <DraftRow
