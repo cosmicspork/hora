@@ -28,11 +28,12 @@
   {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
   <p class="note">
     {#if app.timezone_source === 'setting'}
-      hora keeps local time in <strong>{app.timezone}</strong> (UTC{app.utc_offset}).
+      Local time is <strong>{app.timezone}</strong> (UTC{app.utc_offset}).
     {:else}
-      Not set: hora uses its host's zone, {app.timezone ?? 'unnamed'} (UTC{app.utc_offset}). A host in UTC records UTC times.
+      Not set. hora uses the host's zone, {app.timezone ?? 'unnamed'} (UTC{app.utc_offset}).
+      {#if app.utc_offset === '+00:00'}Set a zone, or times are recorded in UTC.{/if}
     {/if}
-    It decides today, times typed without an offset, and the offset timers record. Entries keep the offsets they were recorded with.
+    Changing it doesn't change entries already recorded.
   </p>
   <label class="field"><span>Zone</span><input class="input" bind:value={name} list="hora-zones" required placeholder={browser || 'Asia/Kolkata'} /></label>
   <datalist id="hora-zones">

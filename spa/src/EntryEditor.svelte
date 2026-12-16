@@ -187,7 +187,7 @@
       </label>
 
       {#if entry?.pending_proposals}
-        <Banner>An agent proposed a change to this entry. <a class="lnk" href="#drafts" onclick={onclose}>Review it in Drafts</a>; saving here makes it stale.</Banner>
+        <Banner>An agent proposed a change to this entry. <a class="lnk" href="#drafts" onclick={onclose}>Review it in Drafts</a>; if you save here first, it can only be rejected.</Banner>
       {/if}
       {#if entry?.warnings?.length}
         <div class="banner dim"><ul class="warnings">

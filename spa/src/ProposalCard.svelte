@@ -72,7 +72,7 @@
     <div class="slots">
       <span class="slot"><button class="lnk" type="button" onclick={() => onopen(entry)}>Open</button></span>
       <span class="slot"><button class="lnk d" type="button" disabled={busy} onclick={() => decide(false)}>Reject</button></span>
-      <span class="slot"><button class="btn p" type="button" disabled={busy || proposal.stale} onclick={() => decide(true)}>Accept</button></span>
+      <span class="slot"><button class="btn p" type="button" disabled={busy || proposal.stale} onclick={() => decide(true)} title="Applied as your edit, with the agent named as proposer">Accept</button></span>
     </div>
   </div>
 </li>
