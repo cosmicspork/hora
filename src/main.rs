@@ -144,11 +144,19 @@ enum Command {
         format: FormatArg,
         /// The plugin data directory to copy: its plugin.toml's data_dir, if
         /// it sets one, says where the database is.
-        #[arg(long, requires = "out", conflicts_with_all = ["from", "to", "project", "format"])]
+        #[arg(long, conflicts_with_all = ["from", "to", "project", "format"])]
         data: Option<PathBuf>,
         /// An empty directory to write the copy in.
         #[arg(long, requires = "data")]
         out: Option<PathBuf>,
+        /// With --data, print every table as JSON instead, for hora's Worker
+        /// to import.
+        #[arg(long, requires = "data", conflicts_with = "out")]
+        json: bool,
+        /// With --json, the zone to record when the data has none set
+        /// [default: this machine's].
+        #[arg(long, requires = "json")]
+        timezone: Option<String>,
     },
     /// Minutes by period and project.
     Summary {
@@ -360,11 +368,17 @@ async fn run() -> Result<()> {
     }
     if let Command::Export {
         data: Some(data),
-        out: Some(out),
+        out,
+        json,
+        timezone,
         ..
     } = &cli.command
     {
-        return export_data(data, out);
+        return match out {
+            Some(out) => export_data(data, out),
+            None if *json => export_json(data, timezone.clone()),
+            None => bail!("--data needs --out or --json"),
+        };
     }
     let client = Client::new(server_url(&cli.server)?, cli.agent)?;
     let (op, args) = match cli.command {
@@ -553,6 +567,14 @@ fn export_data(data: &std::path::Path, out: &std::path::Path) -> Result<()> {
     let source = config.checked_store_dir(data)?;
     let schema = hora::store::export(&source, out)?;
     println!("{}", json!({ "schema": schema }));
+    Ok(())
+}
+
+/// `hora export --data <dir> --json`: the same database's tables, printed.
+fn export_json(data: &std::path::Path, timezone: Option<String>) -> Result<()> {
+    let config = hora::plugin::PluginConfig::load(data)?;
+    let source = config.checked_store_dir(data)?;
+    println!("{}", hora::store::export_json(&source, timezone)?);
     Ok(())
 }
 

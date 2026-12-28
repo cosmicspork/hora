@@ -159,6 +159,28 @@ To move hora's data off a node that kept its standalone database through `data_d
 
 A read copy serves no `agent_listen`, so the hora CLI works only against the owner. Times are recorded from the owner's clock, in hora's time zone setting: a read copy answers with the copy's setting, and setting it there is refused like any write.
 
+## On Cloudflare
+
+`worker/` is hora as a Cloudflare Worker over D1: the same page, operations and rules, on one host behind Cloudflare Access, so nothing has to be running at home. It will replace the plugin; until your data has moved, the plugin is the real one.
+
+- **The page and `/api/`** are yours: only a person Access signed in gets them. It installs as an app from the browser.
+- **`/mcp`** is for agents: the tools in the table above, with the same names and inputs. Whoever calls it is an agent, even through an MCP client you signed in to yourself, so what it logs is a draft. The author is `agent:<name>`, where the name is the one `AGENTS` in `worker/wrangler.jsonc` gives the Access service token (its client ID if none), or your email for a client you signed in. What the client calls itself is kept beside it as `client`, unverified.
+- **The time zone must be set** (Projects › Time zone, or an import) before anything is recorded: a Worker has no host zone to fall back to.
+
+To set it up:
+
+1. `bunx wrangler d1 create hora` in `worker/`, and put the ID in `worker/wrangler.jsonc`.
+2. Create an Access application for the host in `wrangler.jsonc`, with an Allow policy for you and a Service Auth policy for each agent's service token. Put its audience tag in `ACCESS_AUD` (every request is refused while that is empty) and the tokens' names in `AGENTS`.
+3. Add the repository secrets `CLOUDFLARE_API_TOKEN` (Workers and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`, and run the `deploy` workflow.
+
+In Tracon, `/mcp` is an `[[mcp_server]]` whose `headers` send the service token as `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+
+### Moving your data there
+
+1. On the node that owns the data, run `hora export --data <data dir> --json > hora.json`. It is safe while hora runs. With no time zone set, pass `--timezone <Area/City>`.
+2. On the new hora's page, open Projects and choose that file under **Bring your data**. It goes only into an empty hora, whole or not at all, and keeps every ID, version, history entry and recorded offset.
+3. Compare the Summary totals on both, then stop using the old one. Anything logged there after the export is not carried over.
+
 ## Data
 
 The database is the source of truth; exports are copies. Other tools (an invoicing app) may read it while hora runs; they should not write it. Its schema, `PRAGMA user_version` 3 (an older database is upgraded in place when hora starts; schema 3 added `setting`, so a hora release that knows only schema 2 refuses the database afterwards, and going back means restoring a backup). The `session` and `node` columns are nullable additions hora makes on open when they are missing, without moving `user_version` or rewriting rows, so an older hora still opens the database and leaves them null. `user_version` is the data schema an export prints and the manifest's `data_schema`:
@@ -193,7 +215,7 @@ bun run --cwd spa check
 bun test --cwd spa
 ```
 
-`bun run --cwd spa dev` serves the UI with hot reload and proxies `/api` to a hora on port 4530. Operations live in `src/ops.rs`, every rule about who may change what in `src/store.rs`, and where the caller is decided in `actor_for` in `src/http.rs` (HTTP) and `Caller::actor` in `src/contract.rs` (plugin tool calls). Plugin mode is in `src/plugin.rs` and the signed-context check in `src/contract.rs`; `tests/plugin.rs` runs the built binary as a node would, and `tests/package.rs` runs the release archive's layout behind a stand-in for the node's proxy. `tests/replica.rs` covers replicated data: an export served `--read-only`, every write refused there, and writes another node sent the owner. `tests/timezone.rs` runs hora as on a host in UTC with a zone set. Every local-time decision goes through `time::Zone`; nothing else reads chrono's `Local`. The SPA uses only relative URLs, since the node serves it under a path prefix.
+`bun run --cwd spa dev` serves the UI with hot reload and proxies `/api` to a hora on port 4530. Operations live in `src/ops.rs`, every rule about who may change what in `src/store.rs`, and where the caller is decided in `actor_for` in `src/http.rs` (HTTP) and `Caller::actor` in `src/contract.rs` (plugin tool calls). Plugin mode is in `src/plugin.rs` and the signed-context check in `src/contract.rs`; `tests/plugin.rs` runs the built binary as a node would, and `tests/package.rs` runs the release archive's layout behind a stand-in for the node's proxy. `tests/replica.rs` covers replicated data: an export served `--read-only`, every write refused there, and writes another node sent the owner. `tests/timezone.rs` runs hora as on a host in UTC with a zone set. `worker/` has its own checks (`bun install`, `bun run typecheck` and `bun run test` there), and `bun run dev` runs it on localhost with a stand-in for Access, after building the page. Its operations are `worker/src/ops.json`; `tests/worker.rs` fails when they differ from `src/ops.rs`. Every local-time decision goes through `time::Zone`; nothing else reads chrono's `Local`. The SPA uses only relative URLs, since the node serves it under a path prefix.
 
 Releases are cut by release-please from conventional-commit PR titles. Merging its release PR tags `v<version>`, and `release.yml` attaches `hora-<version>-<target>.tar.gz` (the manifest, `bin/hora` and `ui/`) for each target with `checksums.txt`.
 
