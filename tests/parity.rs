@@ -276,6 +276,10 @@ fn the_page_and_the_cli_use_only_listed_routes_and_operations() {
         "found too few routes: {paths_used:?}"
     );
     for (file, path) in &paths_used {
+        // The Worker's alone (worker/src/index.ts); the page offers it only there.
+        if path == "/api/import" {
+            continue;
+        }
         assert!(
             ROUTES.iter().any(|r| r.path == path),
             "{file} calls {path}, which is not in http::ROUTES"

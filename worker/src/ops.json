@@ -1,0 +1,859 @@
+[
+  {
+    "description": "Today's local date and UTC offset, the projects, the running timer, and how many drafts and pending proposals wait on the operator.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "No arguments.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "name": "time_overview",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "List projects. Log time against a project by its slug.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "No arguments.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "name": "time_projects",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "List entries by local date range, project and state. Defaults to the last seven days.",
+    "input_schema": {
+      "$defs": {
+        "EntryState": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "List entries by local date, oldest first. Defaults to the last seven days.",
+      "properties": {
+        "from": {
+          "description": "First date, inclusive, `YYYY-MM-DD`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Project slug.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to": {
+          "description": "Last date, inclusive, `YYYY-MM-DD`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "ListEntries",
+      "type": "object"
+    },
+    "name": "time_list",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "Read one entry with its warnings.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Read one entry, including a deleted one.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ShowEntry",
+      "type": "object"
+    },
+    "name": "time_show",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "Read an entry's revisions: who changed what, when, and why.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Read one entry, including a deleted one.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ShowEntry",
+      "type": "object"
+    },
+    "name": "time_history",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "The running timer, if any.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "No arguments.",
+      "title": "Empty",
+      "type": "object"
+    },
+    "name": "time_status",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "Minutes by day, week or month and project, split into confirmed billable, confirmed non-billable, and drafts.",
+    "input_schema": {
+      "$defs": {
+        "Grouping": {
+          "enum": [
+            "day",
+            "week",
+            "month"
+          ],
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Minutes by period and project: confirmed billable, confirmed non-billable,\nand drafts. Running timers are not counted.",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Grouping",
+          "default": "day"
+        },
+        "from": {
+          "type": "string"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "SummaryQuery",
+      "type": "object"
+    },
+    "name": "time_summary",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "Export entries by local date range and project as CSV or JSONL, without a running timer. Returns the file name, media type and text.",
+    "input_schema": {
+      "$defs": {
+        "ExportFormat": {
+          "enum": [
+            "csv",
+            "jsonl"
+          ],
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Export entries by local date, oldest first, as CSV or JSONL. A running\ntimer is left out. Defaults to the last seven days.",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/ExportFormat",
+          "default": "csv"
+        },
+        "from": {
+          "description": "First date, inclusive, `YYYY-MM-DD`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Project slug.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "description": "Last date, inclusive, `YYYY-MM-DD`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "ExportQuery",
+      "type": "object"
+    },
+    "name": "time_export",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "Record time. An agent's entry is a draft until the operator confirms it. Cite evidence in refs.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Record time against a project. Agents create drafts; the operator confirms.",
+      "properties": {
+        "billable": {
+          "description": "Defaults to the project's setting.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "date": {
+          "description": "Local date, `YYYY-MM-DD`. Defaults to the start's date, else today.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "ended_at": {
+          "description": "End, same formats as `started_at`. Requires `started_at`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "import_key": {
+          "description": "A caller-chosen unique key; logging the same key twice is refused as a\nduplicate, so an import or backfill can be re-run safely.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "minutes": {
+          "description": "Minutes worked, 1 to 1440. Defaults to the span between start and end;\nmay be less than the span (breaks), never more.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Project slug, such as `acme`.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why, recorded on the revision.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refs": {
+          "default": [],
+          "description": "Evidence and links: `workboard:<id>`, `jira:<KEY>`, `pr:<repo>#<n>`,\n`commit:<repo>@<sha>`, `kritee:<id>`, `tracon:<id>`, or an http(s) URL.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "started_at": {
+          "description": "Start, RFC 3339 with offset, or `YYYY-MM-DD HH:MM` in hora's time zone.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "description"
+      ],
+      "title": "LogEntry",
+      "type": "object"
+    },
+    "name": "time_log",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "Change an entry's fields. Agents may change drafts only; for a confirmed entry, use time_propose.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Change an entry. Only the fields given change. Agents may change drafts only.",
+      "properties": {
+        "billable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "clear_times": {
+          "description": "Remove the start and end, keeping the minutes.",
+          "type": "boolean"
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "minutes": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refs": {
+          "description": "Replaces the refs.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "The version you read; a stale version is refused.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "EditEntry",
+      "type": "object"
+    },
+    "name": "time_edit",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "Delete an entry; history is kept. Agents may delete drafts only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Delete an entry (kept in history). Agents may delete drafts only.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "DeleteEntry",
+      "type": "object"
+    },
+    "name": "time_delete",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "Start a timer. One runs at a time; an agent's timer is a draft.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Start a timer. One timer runs at a time.",
+      "properties": {
+        "billable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "started_at": {
+          "description": "Backdate the start (forgot to start it). Defaults to now.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "description"
+      ],
+      "title": "StartTimer",
+      "type": "object"
+    },
+    "name": "time_start",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "Stop the running timer. Agents may stop only an agent's timer.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Stop the running timer. Agents may stop only a timer an agent started.",
+      "properties": {
+        "description": {
+          "description": "Replace the description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended_at": {
+          "description": "Correct the end (forgot to stop it). Defaults to now.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "StopTimer",
+      "type": "object"
+    },
+    "name": "time_stop",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "Propose a change to, or the deletion of, a confirmed entry. The operator accepts or rejects it. One pending proposal per entry per agent.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Propose a change to a confirmed entry, which agents can't edit. The\noperator accepts or rejects it; accepting applies it as an operator edit.\nGive the fields to change, or `delete`. Drafts are edited directly instead.",
+      "properties": {
+        "billable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "clear_times": {
+          "default": false,
+          "description": "Remove the start and end, keeping the minutes.",
+          "type": "boolean"
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delete": {
+          "default": false,
+          "description": "Propose deleting the entry instead of changing it.",
+          "type": "boolean"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "minutes": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why, for the operator. Required.",
+          "type": "string"
+        },
+        "refs": {
+          "description": "Replaces the refs.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "The version you read; the proposal goes stale if the entry changes.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "reason"
+      ],
+      "title": "ProposeChange",
+      "type": "object"
+    },
+    "name": "time_propose",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "List proposals, newest first, with the entry as it is now. `stale` means the entry changed since, so it can't be accepted.",
+    "input_schema": {
+      "$defs": {
+        "ProposalState": {
+          "enum": [
+            "pending",
+            "accepted",
+            "rejected",
+            "withdrawn"
+          ],
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "List proposals, newest first. Without `state`, every state.",
+      "properties": {
+        "entry": {
+          "description": "Only proposals for this entry id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposalState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "ListProposals",
+      "type": "object"
+    },
+    "name": "time_proposals",
+    "operator_only": false,
+    "writes": false
+  },
+  {
+    "description": "Withdraw your own pending proposal.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Withdraw your own pending proposal.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "WithdrawProposal",
+      "type": "object"
+    },
+    "name": "time_withdraw",
+    "operator_only": false,
+    "writes": true
+  },
+  {
+    "description": "Apply a pending proposal as an operator edit. Operator only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Accept or reject a pending proposal. Operator only.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for the agent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "DecideProposal",
+      "type": "object"
+    },
+    "name": "proposal_accept",
+    "operator_only": true,
+    "writes": true
+  },
+  {
+    "description": "Reject a pending proposal. Operator only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Accept or reject a pending proposal. Operator only.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "description": "A note for the agent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "DecideProposal",
+      "type": "object"
+    },
+    "name": "proposal_reject",
+    "operator_only": true,
+    "writes": true
+  },
+  {
+    "description": "Confirm drafts. Operator only.",
+    "input_schema": {
+      "$defs": {
+        "EntryVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Confirm drafts. Operator only; all or none.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/EntryVersion"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "title": "ConfirmEntries",
+      "type": "object"
+    },
+    "name": "time_confirm",
+    "operator_only": true,
+    "writes": true
+  },
+  {
+    "description": "Add a project. Operator only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Add a project. Operator only.",
+      "properties": {
+        "billable_default": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "client": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "description": "Lowercase words joined by dashes; it never changes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "name"
+      ],
+      "title": "CreateProject",
+      "type": "object"
+    },
+    "name": "project_create",
+    "operator_only": true,
+    "writes": true
+  },
+  {
+    "description": "Change or archive a project. Operator only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Change a project. Operator only.",
+      "properties": {
+        "archived": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "billable_default": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "client": {
+          "description": "An empty string clears it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slug": {
+          "type": "string"
+        },
+        "version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slug",
+        "version"
+      ],
+      "title": "UpdateProject",
+      "type": "object"
+    },
+    "name": "project_update",
+    "operator_only": true,
+    "writes": true
+  },
+  {
+    "description": "Set the IANA time zone hora decides local time in (today, times without an offset, the offset a timer records). Operator only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "description": "Set the time zone hora decides local time in. Operator only.",
+      "properties": {
+        "timezone": {
+          "description": "An IANA name, such as `Asia/Kolkata`.",
+          "type": "string"
+        }
+      },
+      "title": "SetTimezone",
+      "type": "object",
+      "required": [
+        "timezone"
+      ]
+    },
+    "name": "timezone_set",
+    "operator_only": true,
+    "writes": true
+  }
+]

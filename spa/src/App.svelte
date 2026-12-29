@@ -6,6 +6,7 @@
   import SummaryView from './SummaryView.svelte';
   import ProjectsView from './ProjectsView.svelte';
   import TimezoneSetting from './TimezoneSetting.svelte';
+  import ImportData from './ImportData.svelte';
   import EntryEditor from './EntryEditor.svelte';
   import { framed } from '@tracon/ui';
   import { Banner, Empty, Segmented } from '@tracon/ui/svelte';
@@ -37,7 +38,7 @@
       app = await api.state();
       error = '';
     } catch (e) {
-      error = e instanceof ApiError ? e.message : 'hora is not answering. Is `hora serve` running?';
+      error = e instanceof ApiError ? e.message : app?.timezone_required ? 'hora is not answering. Reload the page to sign in again.' : 'hora is not answering. Is it running?';
     }
   }
 
@@ -98,6 +99,7 @@
     {:else}
       <ProjectsView projects={app.projects} onchange={changed} />
       <TimezoneSetting {app} onchange={changed} />
+      {#if app.timezone_required && !app.projects.length}<ImportData onchange={changed} />{/if}
     {/if}
   {:else if !error}
     <Empty loading>Loading…</Empty>

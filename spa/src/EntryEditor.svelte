@@ -221,7 +221,7 @@
           <ol>
             {#each history as r (r.id)}
               <li>
-                <div><strong>{actionWord(r.action)}</strong> by {who(r.actor)}{#if r.session} in session <code class="session" title="Tracon session">{r.session}</code>{/if}{#if r.node} on {r.node}{/if}{#if r.proposed_by}, proposed by {who(r.proposed_by)}{#if r.proposed_session} in session <code class="session" title="Tracon session">{r.proposed_session}</code>{/if}{/if} <span class="note">· {new Date(r.at).toLocaleString()}</span></div>
+                <div><strong>{actionWord(r.action)}</strong> by {who(r.actor)}{#if r.session} in session <code class="session" title="Tracon session">{r.session}</code>{/if}{#if r.node} on {r.node}{/if}{#if r.client} using {r.client}{/if}{#if r.proposed_by}, proposed by {who(r.proposed_by)}{#if r.proposed_session} in session <code class="session" title="Tracon session">{r.proposed_session}</code>{/if}{/if} <span class="note">· {new Date(r.at).toLocaleString()}</span></div>
                 {#if !['create', 'start', 'confirm', 'delete'].includes(r.action)}
                   <ul class="changes">
                     {#each Object.entries(r.changes) as [field, [before, after]] (field)}

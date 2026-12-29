@@ -51,8 +51,10 @@ export interface AppState {
   read_only?: boolean;
   /** The IANA zone `today` and times without an offset are in, when known. */
   timezone: string | null;
-  /** `setting` when the operator chose the zone, `host` for the host's. */
-  timezone_source: 'setting' | 'host';
+  /** `setting` when the operator chose the zone, `host` for the host's, `unset` where there is no host's. */
+  timezone_source: 'setting' | 'host' | 'unset';
+  /** True on the Worker, which has no host zone: nothing is recorded until one is set. */
+  timezone_required?: boolean;
 }
 
 export interface Revision {
@@ -70,6 +72,8 @@ export interface Revision {
   session?: string;
   /** The Tracon node that session ran on, when another node sent the write. */
   node?: string;
+  /** What the MCP client called itself; unverified. */
+  client?: string;
   /** For an accepted proposal, the Tracon session that proposed it. */
   proposed_session?: string;
 }
@@ -179,6 +183,8 @@ export const api = {
     op<Project>('project_create', input),
   updateProject: (input: { slug: string; version: number; name?: string; client?: string; billable_default?: boolean; archived?: boolean }) =>
     op<Project>('project_update', input),
+  /** What `hora export --json` wrote, into an empty hora on the Worker. */
+  importData: (text: string) => request<Record<string, number>>('api/import', { method: 'POST', body: text }),
   setTimezone: (timezone: string | null) => op<AppState>('timezone_set', { timezone })
 };
 

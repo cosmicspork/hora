@@ -1980,6 +1980,52 @@ pub fn export(source: &Path, out: &Path) -> anyhow::Result<usize> {
     Ok(schema)
 }
 
+/// Every table of the database in `source`, row for row, as the JSON hora's
+/// Worker imports (`worker/src/import.ts`): ids, versions, revisions and
+/// recorded offsets as they are. The Worker has no host zone to fall back to,
+/// so `timezone` is written as the setting when the data has none.
+pub fn export_json(source: &Path, timezone: Option<String>) -> anyhow::Result<Value> {
+    let store = Store::open_read_only(source)?;
+    let connection = store.lock()?;
+    let mut tables = serde_json::Map::new();
+    for table in ["project", "entry", "proposal", "revision", "setting"] {
+        let mut statement = connection.prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))?;
+        let columns: Vec<String> = statement.column_names().map(ToString::to_string).collect();
+        let rows = statement
+            .query_map([], |row| {
+                columns
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| {
+                        use rusqlite::types::Value as Sql;
+                        let value = match row.get::<_, Sql>(index)? {
+                            Sql::Null | Sql::Blob(_) => Value::Null,
+                            Sql::Integer(n) => n.into(),
+                            Sql::Real(n) => n.into(),
+                            Sql::Text(text) => text.into(),
+                        };
+                        Ok((name.clone(), value))
+                    })
+                    .collect::<rusqlite::Result<serde_json::Map<_, _>>>()
+                    .map(Value::Object)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        tables.insert(table.into(), rows.into());
+    }
+    let settings = tables["setting"].as_array_mut().expect("an array of rows");
+    if !settings.iter().any(|row| row["key"] == "timezone") {
+        let Some(name) = timezone.or_else(|| Zone::Host.name()) else {
+            bail!("this data has no time zone set and the host's has no name; give --timezone");
+        };
+        let zone = Zone::parse_name(&name).map_err(anyhow::Error::msg)?;
+        settings.push(json!({
+            "key": "timezone", "value": zone.name(),
+            "updated_by": "operator", "updated_at": time::utc_now(),
+        }));
+    }
+    Ok(json!({"format": "hora-data", "schema": DATA_SCHEMA, "tables": tables}))
+}
+
 #[cfg(unix)]
 fn set_mode(path: &Path, mode: u32) -> anyhow::Result<()> {
     use std::os::unix::fs::PermissionsExt;

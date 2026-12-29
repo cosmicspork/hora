@@ -29,6 +29,8 @@
   <p class="note">
     {#if app.timezone_source === 'setting'}
       Local time is <strong>{app.timezone}</strong> (UTC{app.utc_offset}).
+    {:else if app.timezone_required}
+      Not set. hora records no time until it is.
     {:else}
       Not set. hora uses the host's zone, {app.timezone ?? 'unnamed'} (UTC{app.utc_offset}).
       {#if app.utc_offset === '+00:00'}Set a zone, or times are recorded in UTC.{/if}
@@ -43,7 +45,7 @@
   {#if browser && app.timezone !== browser}
     <button type="button" class="lnk" onclick={() => save(browser)}>Use this browser's, {browser}</button>
   {/if}
-  {#if app.timezone_source === 'setting'}
+  {#if app.timezone_source === 'setting' && !app.timezone_required}
     <button type="button" class="lnk" onclick={() => save(null)}>Use the host's</button>
   {/if}
 </form>
