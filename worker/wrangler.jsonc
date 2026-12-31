@@ -15,11 +15,11 @@
     "ACCESS_TEAM_DOMAIN": "0x69xyz.cloudflareaccess.com",
     // The Access application's audience tag. While it is empty every request
     // is refused.
-    "ACCESS_AUD": "",
+    "ACCESS_AUD": "ad8c64133002eebb595f3b2cd343d16c9a7dd2a76a7a70dd52b12742247352b4",
     // Names for the Access service tokens that call /mcp, by client id (not a
     // secret): {"<client id>.access": "tracon"}. The name is the author hora
     // records; a token without one is recorded by its client id.
-    "AGENTS": {}
+    "AGENTS": { "931e1d5a350a4afd1e5ff235aad35826.access": "tracon" }
   },
 
   "d1_databases": [
@@ -27,7 +27,7 @@
       "binding": "DB",
       "database_name": "hora",
       // From `wrangler d1 create hora`. Until it is set, a deploy fails.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "859978e7-1eea-4634-b849-c69dd7a73f9e",
       "migrations_dir": "migrations"
     }
   ],
