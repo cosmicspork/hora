@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/cosmicspork/hora/compare/v0.9.2...v0.10.0) (2026-12-31)
+
+
+### Features
+
+* run hora as a Cloudflare Worker ([#46](https://github.com/cosmicspork/hora/issues/46)) ([f245999](https://github.com/cosmicspork/hora/commit/f24599934bdc44d7bf0503626fb9b38c58ecda0c))
+
 ## [0.9.2](https://github.com/cosmicspork/hora/compare/v0.9.1...v0.9.2) (2026-12-17)
 
 
