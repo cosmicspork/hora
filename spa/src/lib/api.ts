@@ -16,7 +16,7 @@ export interface Entry {
   billable: boolean;
   state: EntryState;
   author: string;
-  /** The Tracon session that created it, when it came through the plugin with one. */
+  /** The Tracon session that created it, on entries from when hora was a Tracon plugin. */
   session?: string;
   /** The Tracon node that session ran on, when another node sent the write. */
   node?: string;
@@ -47,14 +47,8 @@ export interface AppState {
   running: Entry | null;
   drafts: number;
   proposals: number;
-  /** A read copy of data another Tracon node owns: every change is refused. */
-  read_only?: boolean;
-  /** The IANA zone `today` and times without an offset are in, when known. */
+  /** The IANA zone `today` and times without an offset are in. Nothing is recorded until one is set. */
   timezone: string | null;
-  /** `setting` when the operator chose the zone, `host` for the host's, `unset` where there is no host's. */
-  timezone_source: 'setting' | 'host' | 'unset';
-  /** True on the Worker, which has no host zone: nothing is recorded until one is set. */
-  timezone_required?: boolean;
 }
 
 export interface Revision {
@@ -68,7 +62,7 @@ export interface Revision {
   at: string;
   proposal_id?: string;
   proposed_by?: string;
-  /** The Tracon session that made the change; absent outside the plugin. */
+  /** The Tracon session that made the change; only on changes from when hora was a Tracon plugin. */
   session?: string;
   /** The Tracon node that session ran on, when another node sent the write. */
   node?: string;
@@ -183,9 +177,9 @@ export const api = {
     op<Project>('project_create', input),
   updateProject: (input: { slug: string; version: number; name?: string; client?: string; billable_default?: boolean; archived?: boolean }) =>
     op<Project>('project_update', input),
-  /** What `hora export --json` wrote, into an empty hora on the Worker. */
+  /** What `hora export --json` wrote, into an empty hora. */
   importData: (text: string) => request<Record<string, number>>('api/import', { method: 'POST', body: text }),
-  setTimezone: (timezone: string | null) => op<AppState>('timezone_set', { timezone })
+  setTimezone: (timezone: string) => op<AppState>('timezone_set', { timezone })
 };
 
 export function exportUrl(format: 'csv' | 'jsonl', from: string, to: string, project?: string): string {

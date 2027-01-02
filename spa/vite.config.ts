@@ -23,9 +23,7 @@ function fontLicences(): Plugin {
 
 export default defineConfig({
   plugins: [svelte(), fontLicences()],
-  // Relative URLs throughout: standalone hora serves the page at `/`, and a
-  // Tracon node serves it under `/t/<token>/`.
-  base: './',
   build: { outDir: 'dist', emptyOutDir: true },
-  server: { proxy: { '/api': 'http://127.0.0.1:4530' } }
+  // `bun run dev` in worker/.
+  server: { proxy: { '/api': 'http://127.0.0.1:8787' } }
 });

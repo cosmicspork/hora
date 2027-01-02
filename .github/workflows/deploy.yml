@@ -1,9 +1,10 @@
 name: deploy
 
-# Deploys hora's Worker, by hand only: it needs the D1 database, the Access
-# application and the two repository secrets to exist first (README, "On
-# Cloudflare"). Once hora lives there, add a push trigger for main.
+# Every push to main deploys hora's Worker. Pull requests are tested by ci.yml
+# and never reach here. It can also be run by hand, to retry a deploy.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

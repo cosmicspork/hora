@@ -11,7 +11,7 @@
   let name = $state('');
   let error = $state('');
 
-  async function save(timezone: string | null) {
+  async function save(timezone: string) {
     error = '';
     try {
       await api.setTimezone(timezone);
@@ -27,13 +27,10 @@
   <h3>Time zone</h3>
   {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
   <p class="note">
-    {#if app.timezone_source === 'setting'}
+    {#if app.timezone}
       Local time is <strong>{app.timezone}</strong> (UTC{app.utc_offset}).
-    {:else if app.timezone_required}
-      Not set. hora records no time until it is.
     {:else}
-      Not set. hora uses the host's zone, {app.timezone ?? 'unnamed'} (UTC{app.utc_offset}).
-      {#if app.utc_offset === '+00:00'}Set a zone, or times are recorded in UTC.{/if}
+      Not set. hora records no time until it is.
     {/if}
     Changing it doesn't change entries already recorded.
   </p>
@@ -44,8 +41,5 @@
   <button class="btn p">Set</button>
   {#if browser && app.timezone !== browser}
     <button type="button" class="lnk" onclick={() => save(browser)}>Use this browser's, {browser}</button>
-  {/if}
-  {#if app.timezone_source === 'setting' && !app.timezone_required}
-    <button type="button" class="lnk" onclick={() => save(null)}>Use the host's</button>
   {/if}
 </form>

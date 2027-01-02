@@ -8,7 +8,6 @@
   import TimezoneSetting from './TimezoneSetting.svelte';
   import ImportData from './ImportData.svelte';
   import EntryEditor from './EntryEditor.svelte';
-  import { framed } from '@tracon/ui';
   import { Banner, Empty, Segmented } from '@tracon/ui/svelte';
 
   type View = 'week' | 'drafts' | 'summary' | 'projects';
@@ -38,7 +37,7 @@
       app = await api.state();
       error = '';
     } catch (e) {
-      error = e instanceof ApiError ? e.message : app?.timezone_required ? 'hora is not answering. Reload the page to sign in again.' : 'hora is not answering. Is it running?';
+      error = e instanceof ApiError ? e.message : 'hora is not answering. Reload the page to sign in again.';
     }
   }
 
@@ -69,12 +68,8 @@
   });
 </script>
 
-<!-- Framed, the page takes the frame's full width as Tracon's own lists do. -->
-<main class:framed>
+<main>
   {#if error}<Banner tone="crit" role="alert">{error}</Banner>{/if}
-  {#if app?.read_only}
-    <Banner tone="info" role="status">A read copy: another Tracon node owns hora's data, and changes are made in hora's page there.</Banner>
-  {/if}
   {#if app}
     <TimerBar running={app.running} projects={app.projects} onchange={changed} onopen={(entry) => (editing = { entry, date: entry.date })} />
   {/if}
@@ -99,7 +94,7 @@
     {:else}
       <ProjectsView projects={app.projects} onchange={changed} />
       <TimezoneSetting {app} onchange={changed} />
-      {#if app.timezone_required && !app.projects.length}<ImportData onchange={changed} />{/if}
+      {#if !app.projects.length}<ImportData onchange={changed} />{/if}
     {/if}
   {:else if !error}
     <Empty loading>Loading…</Empty>

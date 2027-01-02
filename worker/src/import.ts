@@ -1,9 +1,10 @@
-// Takes in what `hora export --json` writes: the Rust binary's tables, row for
-// row, so ids, versions, revisions and recorded offsets are what they were.
+// Takes in what `hora export --json` writes: the tables of hora 0.10.0, the
+// last release that ran as a local program, row for row, so ids, versions,
+// revisions and recorded offsets are what they were.
 import { HoraError, invalid } from "./errors";
 import { Zone } from "./time";
 
-/** Parents before children, with the columns the binary has. */
+/** Parents before children, with the columns that hora has. */
 const TABLES = {
   project: ["id", "slug", "name", "client", "billable_default", "archived", "version", "created_at", "updated_at"],
   entry: [
