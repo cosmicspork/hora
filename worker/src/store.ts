@@ -382,7 +382,6 @@ export class Store {
       ...waiting!,
       timezone: set ? set.name : null,
       timezone_source: set ? "setting" : "unset",
-      timezone_required: true,
     };
   }
 

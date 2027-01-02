@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import fixture from "./fixtures/hora-data.json";
 import { op, ready, send, TRACON } from "./helpers";
 
-// The fixture is what `hora export --json` wrote, with the binary's own
+// The fixture is what `hora export --json` wrote, with that hora's own
 // time_summary of the same data beside it.
 const load = (data: unknown) => send("/api/import", { method: "POST", body: JSON.stringify(data) });
 const { data, summary } = fixture;

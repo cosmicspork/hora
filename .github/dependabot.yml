@@ -12,16 +12,6 @@ updates:
       actions:
         patterns: ["*"]
 
-  - package-ecosystem: cargo
-    directory: /
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: chore(deps)
-    groups:
-      cargo:
-        patterns: ["*"]
-
   # @tracon/ui only, installed from npm under an alias
   # (npm:@cosmicspork/tracon-ui). Both names are allowed because the alias may
   # be matched by either. The page's other dependencies stay where they are.
